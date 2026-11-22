@@ -10,11 +10,12 @@ TARGET      := phase1_usb_tester
 TITLE       := PS3 K&M USB Tester (Phase 1)
 APPID       := KMUSB0001
 CONTENTID   := UP0001-$(APPID)_00-0000000000000000
+ICON0       := $(CURDIR)/pkg/ICON0.PNG
+SFOXML      := $(PS3DEV)/bin/sfo.xml
 
 BUILD       := build
 SOURCES     := src
 INCLUDES    := include
-PKGDIR      := pkg
 
 CFLAGS      := -O2 -Wall -Wextra -std=gnu99 $(MACHDEP) -I$(CURDIR)/include -I$(PSL1GHT)/ppu/include
 LDFLAGS     := $(MACHDEP) -Wl,-Map,$(BUILD)/$(notdir $@).map
@@ -32,6 +33,8 @@ export DEPSDIR  := $(CURDIR)/$(BUILD)
 
 all: $(BUILD) $(OUTPUT).self
 
+pkg: $(BUILD) $(OUTPUT).pkg
+
 $(BUILD):
 	@[ -d $@ ] || mkdir -p $@
 
@@ -39,23 +42,10 @@ $(OUTPUT).elf: $(BUILD) $(OFILES)
 	@echo "[LD]  Linking $@..."
 	@$(CC) $(LDFLAGS) $(OFILES) -L$(PSL1GHT)/ppu/lib $(LIBS) -o $@
 
-$(OUTPUT).self: $(OUTPUT).elf
-	@echo "[SELF] Generating Homebrew FSELF $@..."
-	@$(SELF) $< $@
-
-pkg: $(OUTPUT).self
-	@echo "[PKG] Packaging $(TARGET).pkg..."
-	@mkdir -p $(BUILD)/pkg_root/USRDIR
-	@cp $(OUTPUT).self $(BUILD)/pkg_root/USRDIR/EBOOT.BIN
-	@cp $(PKGDIR)/ICON0.PNG $(BUILD)/pkg_root/ICON0.PNG
-	@$(SFO) --title "$(TITLE)" --appid "$(APPID)" -f $(PSL1GHT)/bin/sfo.xml $(BUILD)/pkg_root/PARAM.SFO
-	@$(PKG) --contentid $(CONTENTID) $(BUILD)/pkg_root $(TARGET).pkg
-	@echo "[DONE] Created $(TARGET).pkg"
-
 $(BUILD)/%.o: %.c
 	@echo "[CC]  $<"
 	@$(CC) $(CFLAGS) -c $< -o $@
 
 clean:
 	@echo "[CLEAN] Removing build artifacts..."
-	@rm -rf $(BUILD) $(OUTPUT).elf $(OUTPUT).self $(TARGET).pkg
+	@rm -rf $(BUILD) $(OUTPUT).elf $(OUTPUT).self $(OUTPUT).fake.self $(TARGET).pkg $(TARGET).gnpdrm.pkg
