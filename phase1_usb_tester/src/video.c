@@ -4,8 +4,8 @@
 #include <unistd.h>
 #include <sysutil/video.h>
 
-#define CB_SIZE   (0x100000)
-#define HOST_SIZE (32 * 1024 * 1024)
+#define CB_SIZE   (0x100000)          /* 1 MB Command Buffer */
+#define HOST_SIZE (2 * 1024 * 1024)   /* 2 MB Host IO Memory (1 MB aligned) */
 
 int video_init(VideoContext *vctx) {
     memset(vctx, 0, sizeof(VideoContext));
