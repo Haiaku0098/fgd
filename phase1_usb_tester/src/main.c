@@ -12,6 +12,9 @@
 #include "video.h"
 #include "font8x8.h"
 
+/* Wajib untuk kernel LV2 PS3: prioritas thread 1001, stack size 1 MB */
+SYS_PROCESS_PARAM(1001, 0x100000);
+
 #define MAX_PORTS 7
 
 /* Warna ARGB */
@@ -26,6 +29,21 @@
 #define COL_YELLOW      0xFFFACC15
 
 static volatile int g_running = 1;
+
+static void write_debug_log(const char *msg) {
+    FILE *f = fopen("/dev_hdd0/tmp/km_phase1.log", "a");
+    if (f) {
+        fprintf(f, "%s\n", msg);
+        fflush(f);
+        fclose(f);
+    }
+    FILE *f_usb = fopen("/dev_usb000/km_phase1.log", "a");
+    if (f_usb) {
+        fprintf(f_usb, "%s\n", msg);
+        fflush(f_usb);
+        fclose(f_usb);
+    }
+}
 
 static void sysutil_exit_callback(uint64_t status, uint64_t param, void *userdata) {
     (void)param;
@@ -63,18 +81,32 @@ int main(int argc, char *argv[]) {
     (void)argc;
     (void)argv;
 
+    remove("/dev_hdd0/tmp/km_phase1.log");
+    remove("/dev_usb000/km_phase1.log");
+    write_debug_log("[1] main() started");
+
     sysUtilRegisterCallback(0, sysutil_exit_callback, NULL);
+    write_debug_log("[2] sysUtilRegisterCallback OK");
 
     int mod_ret = sysModuleLoad(SYSMODULE_IO);
+    char log_buf[128];
+    snprintf(log_buf, sizeof(log_buf), "[3] sysModuleLoad(SYSMODULE_IO) = %d", mod_ret);
+    write_debug_log(log_buf);
 
     VideoContext vctx;
-    if (video_init(&vctx) != 0) {
+    int vid_ret = video_init(&vctx);
+    snprintf(log_buf, sizeof(log_buf), "[4] video_init() = %d (res: %ux%u)", vid_ret, vctx.width, vctx.height);
+    write_debug_log(log_buf);
+
+    if (vid_ret != 0) {
         if (mod_ret == 0) sysModuleUnload(SYSMODULE_IO);
         sysProcessExit(1);
     }
 
     int kb_init_ret    = ioKbInit(MAX_PORTS);
     int mouse_init_ret = ioMouseInit(MAX_PORTS);
+    snprintf(log_buf, sizeof(log_buf), "[5] ioKbInit=%d, ioMouseInit=%d", kb_init_ret, mouse_init_ret);
+    write_debug_log(log_buf);
 
     if (kb_init_ret == 0) {
         for (uint32_t p = 0; p < MAX_PORTS; p++) {
@@ -102,6 +134,7 @@ int main(int argc, char *argv[]) {
     uint32_t mouse_packet_count = 0;
 
     char line_buf[128];
+    write_debug_log("[6] Entering main loop");
 
     while (g_running) {
         sysUtilCheckCallback();
@@ -195,20 +228,14 @@ int main(int argc, char *argv[]) {
         snprintf(line_buf, sizeof(line_buf), "Last Key   : %s", last_key_str);
         gfx_draw_string(&vctx, margin_x + 20, cur_y + 85, line_buf, COL_TEXT_WHITE, 2);
 
-     uint32_t mkey_val = 0;
-     if (sizeof(last_mkey) >= sizeof(uint32_t)) {
-         memcpy(&mkey_val, &last_mkey, sizeof(uint32_t));
-     } else {
-         uint8_t tmp = 0;
-         memcpy(&tmp, &last_mkey, 1);
-         mkey_val = tmp;
-     }
-     snprintf(line_buf, sizeof(line_buf), "Modifiers  : L-Ctrl:%d L-Shift:%d L-Alt:%d | RawMask:0x%02X",
-              (mkey_val & 0x01) ? 1 : 0,
-              (mkey_val & 0x02) ? 1 : 0,
-              (mkey_val & 0x04) ? 1 : 0,
-              (uint8_t)(mkey_val & 0xFF));
-
+        uint32_t mkey_val = 0;
+        size_t copy_sz = sizeof(last_mkey) < sizeof(uint32_t) ? sizeof(last_mkey) : sizeof(uint32_t);
+        memcpy(&mkey_val, &last_mkey, copy_sz);
+        snprintf(line_buf, sizeof(line_buf), "Modifiers  : L-Ctrl:%d L-Shift:%d L-Alt:%d | RawMask:0x%02X",
+                 (mkey_val & 0x01) ? 1 : 0,
+                 (mkey_val & 0x02) ? 1 : 0,
+                 (mkey_val & 0x04) ? 1 : 0,
+                 (uint8_t)(mkey_val & 0xFF));
         gfx_draw_string(&vctx, margin_x + 20, cur_y + 115, line_buf, COL_TEXT_WHITE, 2);
 
         snprintf(line_buf, sizeof(line_buf), "Packets Rx : %u", kb_packet_count);
@@ -255,6 +282,7 @@ int main(int argc, char *argv[]) {
         video_flip(&vctx);
     }
 
+    write_debug_log("[7] Exiting cleanly");
     if (mouse_init_ret == 0) ioMouseEnd();
     if (kb_init_ret == 0)    ioKbEnd();
     if (mod_ret == 0)        sysModuleUnload(SYSMODULE_IO);
