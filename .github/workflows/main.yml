@@ -20,42 +20,94 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            autoconf automake bison flex texinfo libncurses-dev \
-            gcc g++ make wget libgmp3-dev libmpfr-dev libmpc-dev \
-            python3 python-is-python3 zlib1g-dev libssl-dev git pkg-config
+            build-essential git wget xz-utils texinfo bison flex \
+            libgmp-dev libmpfr-dev libmpc-dev zlib1g-dev \
+            libssl-dev libelf-dev python3 python-is-python3
 
       - name: Restore PS3 PPU toolchain cache
         id: cache-ps3dev
         uses: actions/cache@v4
         with:
           path: /usr/local/ps3dev
-          key: ps3dev-ppu-psl1ght-v1-${{ runner.os }}
+          key: ps3dev-gcc13-psl1ght-v1-${{ runner.os }}
 
       - name: Build PPU Toolchain & PSL1GHT (first run only)
         if: steps.cache-ps3dev.outputs.cache-hit != 'true'
         run: |
-          sudo mkdir -p /usr/local/ps3dev
-          sudo chown -R $USER:$USER /usr/local/ps3dev
-          git clone --depth 1 https://github.com/ps3dev/ps3toolchain.git /tmp/ps3toolchain
-          cd /tmp/ps3toolchain
-          export PATH="$PATH:$PS3DEV/bin:$PS3DEV/ppu/bin:$PS3DEV/spu/bin"
-          export CFLAGS="-O2 -w"
-          export CXXFLAGS="-O2 -w -std=gnu++14"
-          for s in scripts/*PPU*.sh scripts/*psl1ght*.sh; do
-            case "$s" in *gdb*) continue ;; esac
-            echo "=== Running $s ==="
-            ./"$s"
-          done
+          set -e
+          sudo mkdir -p "$PS3DEV"
+          sudo chown -R "$USER:$USER" "$PS3DEV"
+          export PATH="$PATH:$PS3DEV/bin:$PS3DEV/ppu/bin"
+
+          mkdir -p /tmp/ps3build && cd /tmp/ps3build
+
+          echo "=== 1/5 Downloading sources ==="
+          wget -q https://ftpmirror.gnu.org/gnu/binutils/binutils-2.41.tar.xz
+          wget -q https://ftpmirror.gnu.org/gnu/gcc/gcc-13.2.0/gcc-13.2.0.tar.xz
+          wget -q https://sourceware.org/pub/newlib/newlib-4.4.0.20231231.tar.gz
+          git clone --depth 1 https://github.com/ps3dev/PSL1GHT.git
+
+          tar -xf binutils-2.41.tar.xz
+          tar -xf gcc-13.2.0.tar.xz
+          tar -xf newlib-4.4.0.20231231.tar.gz
+
+          echo "=== 2/5 Building binutils ==="
+          mkdir -p build-binutils && cd build-binutils
+          ../binutils-2.41/configure --prefix="$PS3DEV/ppu" --target=powerpc64-ps3-elf \
+            --disable-nls --disable-werror --enable-64-bit-bfd
+          make -j$(nproc)
+          make install
+          cd /tmp/ps3build
+
+          echo "=== 3/5 Building GCC Stage 1 ==="
+          mkdir -p build-gcc1 && cd build-gcc1
+          ../gcc-13.2.0/configure --prefix="$PS3DEV/ppu" --target=powerpc64-ps3-elf \
+            --enable-languages=c --without-headers --with-newlib \
+            --disable-nls --disable-shared --disable-threads \
+            --disable-libssp --disable-libgomp --disable-libmudflap \
+            --disable-libquadmath --disable-libatomic --disable-multilib \
+            --with-cpu=cell
+          make -j$(nproc) all-gcc all-target-libgcc
+          make install-gcc install-target-libgcc
+          cd /tmp/ps3build
+
+          echo "=== 4/5 Building Newlib & GCC Stage 2 ==="
+          mkdir -p build-newlib && cd build-newlib
+          CFLAGS_FOR_TARGET="-O2" ../newlib-4.4.0.20231231/configure \
+            --prefix="$PS3DEV/ppu" --target=powerpc64-ps3-elf \
+            --enable-newlib-multithread --enable-newlib-hw-fp
+          make -j$(nproc)
+          make install
+          cd /tmp/ps3build
+
+          mkdir -p build-gcc2 && cd build-gcc2
+          ../gcc-13.2.0/configure --prefix="$PS3DEV/ppu" --target=powerpc64-ps3-elf \
+            --enable-languages=c,c++ --with-newlib \
+            --disable-nls --disable-shared --disable-threads \
+            --disable-libssp --disable-libgomp --disable-libmudflap \
+            --disable-libquadmath --disable-libatomic --disable-multilib \
+            --with-cpu=cell
+          make -j$(nproc)
+          make install
+          cd /tmp/ps3build
+
+          echo "=== 5/5 Building PSL1GHT ==="
+          cd /tmp/ps3build/PSL1GHT
+          make -j$(nproc)
+          make install
+          ls -la "$PS3DEV/ppu_rules" "$PS3DEV/ppu/include/io/kb.h"
 
       - name: Compile SELF and PKG
         run: |
-          export PATH="$PATH:$PS3DEV/bin:$PS3DEV/ppu/bin:$PS3DEV/spu/bin"
+          set -e
+          export PATH="$PATH:$PS3DEV/bin:$PS3DEV/ppu/bin"
           cd phase1_usb_tester
           SFO_XML=$(find "$PS3DEV" -name sfo.xml | head -n 1)
           sed -i "s|\$(PSL1GHT)/bin/sfo.xml|$SFO_XML|g" Makefile
           sed -i 's|^CFLAGS      :=.*|CFLAGS      := -O2 -Wall -Wextra -std=gnu99 $(MACHDEP) -I$(CURDIR)/include -I$(PSL1GHT)/ppu/include|' Makefile
           make clean
           make pkg
+          ls -lh phase1_usb_tester.pkg phase1_usb_tester.self
 
       - name: Upload PS3 PKG Artifact
         uses: actions/upload-artifact@v4
