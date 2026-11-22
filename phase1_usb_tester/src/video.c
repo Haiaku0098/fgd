@@ -13,8 +13,7 @@ int video_init(VideoContext *vctx) {
     void *host_addr = memalign(1024 * 1024, HOST_SIZE);
     if (!host_addr) return -1;
 
-    vctx->context = rsxInit(CB_SIZE, HOST_SIZE, host_addr);
-    if (vctx->context == NULL) {
+    if (rsxInit(&vctx->context, CB_SIZE, HOST_SIZE, host_addr) != 0) {
         return -2;
     }
 
