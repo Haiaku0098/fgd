@@ -12,16 +12,26 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Build SELF and PKG using ps3dev
+      - name: Prepare Makefile paths
+        run: |
+          cd phase1_usb_tester
+          sed -i 's|^CFLAGS      := -O2 -Wall -Wextra -std=gnu99 $(MACHDEP) $(INCLUDE)|INCLUDE     := -I$(CURDIR)/include -I$(PSL1GHT)/ppu/include -I$(PORTLIBS)/include\nCFLAGS      := -O2 -Wall -Wextra -std=gnu99 $(MACHDEP) $(INCLUDE)|' Makefile
+          sed -i 's|$(PSL1GHT)/bin/sfo.xml|$(shell find $(PS3DEV) -name sfo.xml \| head -n 1)|g' Makefile
+
+      - name: Build SELF and PKG using ghcr.io/ps3dev/ps3dev
         run: |
           docker run --rm \
             -v "${{ github.workspace }}:/work" \
             -w /work/phase1_usb_tester \
-            ps3dev/ps3dev:latest \
+            ghcr.io/ps3dev/ps3dev:latest \
             bash -c '
               export PS3DEV=/usr/local/ps3dev
               export PSL1GHT=$(dirname "$(find /usr/local/ps3dev -name ppu_rules | head -n 1)")
               export PATH="$PATH:$PS3DEV/bin:$PS3DEV/ppu/bin:$PS3DEV/spu/bin"
+              KB_HDR=$(find /usr/local/ps3dev -path "*/io/kb.h" | head -n 1)
+              if [ -n "$KB_HDR" ] && ! grep -q "nb_keycode" "$KB_HDR"; then
+                sed -i "s/nb_keycode/len/g" src/main.c
+              fi
               make clean
               make pkg
               chmod -R 777 /work/phase1_usb_tester
