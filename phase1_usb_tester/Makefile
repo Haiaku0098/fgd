@@ -16,7 +16,7 @@ SOURCES     := src
 INCLUDES    := include
 PKGDIR      := pkg
 
-CFLAGS      := -O2 -Wall -Wextra -std=gnu99 $(MACHDEP) $(INCLUDE)
+CFLAGS      := -O2 -Wall -Wextra -std=gnu99 $(MACHDEP) -I$(CURDIR)/include -I$(PSL1GHT)/ppu/include
 LDFLAGS     := $(MACHDEP) -Wl,-Map,$(BUILD)/$(notdir $@).map
 
 LIBS        := -lrsx -lgcm_sys -lsysutil -lio -lsysmodule -lm
@@ -28,12 +28,6 @@ export OUTPUT   := $(CURDIR)/$(TARGET)
 export VPATH    := $(foreach dir,$(SOURCES),$(CURDIR)/$(dir))
 export DEPSDIR  := $(CURDIR)/$(BUILD)
 
-INCLUDE     := $(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) \
-               -I$(PSL1GHT)/ppu/include \
-               -I$(PORTLIBS)/include
-
-LIBPATHS    := -L$(PSL1GHT)/ppu/lib -L$(PORTLIBS)/lib
-
 .PHONY: all clean pkg self
 
 all: $(BUILD) $(OUTPUT).self
@@ -43,12 +37,11 @@ $(BUILD):
 
 $(OUTPUT).elf: $(BUILD) $(OFILES)
 	@echo "[LD]  Linking $@..."
-	@$(CC) $(LDFLAGS) $(OFILES) $(LIBPATHS) $(LIBS) -o $@
+	@$(CC) $(LDFLAGS) $(OFILES) -L$(PSL1GHT)/ppu/lib $(LIBS) -o $@
 
 $(OUTPUT).self: $(OUTPUT).elf
-	@echo "[SELF] Generating $@..."
-	@$(STRIP) $< -o $(BUILD)/$(TARGET)_stripped.elf
-	@$(SELF_NPDRM) $(BUILD)/$(TARGET)_stripped.elf $@ $(CONTENTID)
+	@echo "[SELF] Generating Homebrew FSELF $@..."
+	@$(SELF) $< $@
 
 pkg: $(OUTPUT).self
 	@echo "[PKG] Packaging $(TARGET).pkg..."
