@@ -20,7 +20,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            build-essential git wget xz-utils texinfo bison flex \
+            build-essential git wget bzip2 xz-utils patch texinfo bison flex \
             libgmp-dev libmpfr-dev libmpc-dev zlib1g-dev \
             libssl-dev libelf-dev python3 python-is-python3
 
@@ -29,9 +29,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: /usr/local/ps3dev
-          key: ps3dev-gcc13-psl1ght-v2-${{ runner.os }}
+          key: ps3dev-patched-psl1ght-v3-${{ runner.os }}
 
-      - name: Build PPU Toolchain & PSL1GHT (first run only)
+      - name: Build Patched PS3 Toolchain & PSL1GHT (first run only)
         if: steps.cache-ps3dev.outputs.cache-hit != 'true'
         run: |
           set -e
@@ -41,60 +41,68 @@ jobs:
 
           mkdir -p /tmp/ps3build && cd /tmp/ps3build
 
-          echo "=== 1/5 Downloading sources ==="
-          wget -q https://ftpmirror.gnu.org/gnu/binutils/binutils-2.41.tar.xz
-          wget -q https://ftpmirror.gnu.org/gnu/gcc/gcc-13.2.0/gcc-13.2.0.tar.xz
-          wget -q https://sourceware.org/pub/newlib/newlib-4.4.0.20231231.tar.gz
+          echo "=== 1/5 Cloning patches & downloading sources ==="
+          git clone --depth 1 https://github.com/ps3dev/ps3toolchain.git
           git clone --depth 1 https://github.com/ps3dev/PSL1GHT.git
+          wget -q https://ftpmirror.gnu.org/gnu/binutils/binutils-2.22.tar.bz2
+          wget -q https://ftpmirror.gnu.org/gnu/gcc/gcc-7.2.0/gcc-7.2.0.tar.xz
+          wget -q https://sourceware.org/pub/newlib/newlib-1.20.0.tar.gz
 
-          tar -xf binutils-2.41.tar.xz
-          tar -xf gcc-13.2.0.tar.xz
-          tar -xf newlib-4.4.0.20231231.tar.gz
+          tar -xjf binutils-2.22.tar.bz2
+          tar -xJf gcc-7.2.0.tar.xz
+          tar -xzf newlib-1.20.0.tar.gz
 
-          echo "=== 2/5 Building binutils ==="
-          mkdir -p build-binutils && cd build-binutils
-          ../binutils-2.41/configure --prefix="$PS3DEV/ppu" --target=powerpc64-ps3-elf \
-            --disable-nls --disable-werror --enable-64-bit-bfd
-          make -j$(nproc)
-          make install
-          cd /tmp/ps3build
+          echo "=== 2/5 Patching & Building Binutils 2.22 ==="
+          cd /tmp/ps3build/binutils-2.22
+          patch -p1 < "$(find /tmp/ps3build/ps3toolchain/patches -name 'binutils*.patch' | head -n 1)"
+          mkdir -p /tmp/ps3build/build-binutils && cd /tmp/ps3build/build-binutils
+          CFLAGS="-O2 -w -fcommon -std=gnu89" ../binutils-2.22/configure \
+            --prefix="$PS3DEV/ppu" --target="powerpc64-ps3-elf" \
+            --disable-nls --disable-shared --disable-debug \
+            --disable-dependency-tracking --disable-werror \
+            --with-gcc --with-gnu-as --with-gnu-ld
+          make -j$(nproc) MAKEINFO=true
+          make install MAKEINFO=true
 
-          echo "=== 3/5 Building GCC Stage 1 ==="
-          mkdir -p build-gcc1 && cd build-gcc1
-          ../gcc-13.2.0/configure --prefix="$PS3DEV/ppu" --target=powerpc64-ps3-elf \
-            --enable-languages=c --without-headers --with-newlib \
+          echo "=== 3/5 Patching & Building GCC 7.2.0 Stage 1 ==="
+          cd /tmp/ps3build/gcc-7.2.0
+          patch -p1 < "$(find /tmp/ps3build/ps3toolchain/patches -name 'gcc*.patch' | head -n 1)"
+          mkdir -p /tmp/ps3build/build-gcc1 && cd /tmp/ps3build/build-gcc1
+          CFLAGS="-O2 -w -fcommon" CXXFLAGS="-O2 -w -std=gnu++11" ../gcc-7.2.0/configure \
+            --prefix="$PS3DEV/ppu" --target="powerpc64-ps3-elf" \
+            --enable-languages="c" --with-newlib --without-headers \
             --disable-nls --disable-shared --disable-threads \
             --disable-libssp --disable-libgomp --disable-libmudflap \
-            --disable-libquadmath --disable-libatomic --disable-multilib \
-            --with-cpu=cell
-          make -j$(nproc) all-gcc all-target-libgcc
-          make install-gcc install-target-libgcc
-          cd /tmp/ps3build
+            --disable-libquadmath --disable-libsanitizer --disable-libmpx \
+            --disable-libcilkrts --disable-libvtv --disable-multilib \
+            --with-cpu="cell"
+          make -j$(nproc) all-gcc all-target-libgcc MAKEINFO=true
+          make install-gcc install-target-libgcc MAKEINFO=true
 
-          echo "=== 4/5 Building Newlib & GCC Stage 2 ==="
-          mkdir -p build-newlib && cd build-newlib
-          CFLAGS_FOR_TARGET="-O2 -mminimal-toc -w" ../newlib-4.4.0.20231231/configure \
-            --prefix="$PS3DEV/ppu" --target=powerpc64-ps3-elf \
-            --enable-newlib-multithread --enable-newlib-hw-fp \
-            --disable-newlib-supplied-syscalls
-          make -j$(nproc)
-          make install
-          cd /tmp/ps3build
+          echo "=== 4/5 Patching & Building Newlib 1.20.0 & GCC Stage 2 ==="
+          cd /tmp/ps3build/newlib-1.20.0
+          patch -p1 < "$(find /tmp/ps3build/ps3toolchain/patches -name 'newlib*.patch' | head -n 1)"
+          mkdir -p /tmp/ps3build/build-newlib && cd /tmp/ps3build/build-newlib
+          ../newlib-1.20.0/configure --prefix="$PS3DEV/ppu" --target="powerpc64-ps3-elf" \
+            --enable-newlib-multithread --enable-newlib-hw-fp
+          make -j$(nproc) MAKEINFO=true
+          make install MAKEINFO=true
 
-          mkdir -p build-gcc2 && cd build-gcc2
-          ../gcc-13.2.0/configure --prefix="$PS3DEV/ppu" --target=powerpc64-ps3-elf \
-            --enable-languages=c,c++ --with-newlib \
+          mkdir -p /tmp/ps3build/build-gcc2 && cd /tmp/ps3build/build-gcc2
+          CFLAGS="-O2 -w -fcommon" CXXFLAGS="-O2 -w -std=gnu++11" ../gcc-7.2.0/configure \
+            --prefix="$PS3DEV/ppu" --target="powerpc64-ps3-elf" \
+            --enable-languages="c,c++" --with-newlib \
             --disable-nls --disable-shared --disable-threads \
             --disable-libssp --disable-libgomp --disable-libmudflap \
-            --disable-libquadmath --disable-libatomic --disable-multilib \
-            --with-cpu=cell
-          make -j$(nproc)
-          make install
-          cd /tmp/ps3build
+            --disable-libquadmath --disable-libsanitizer --disable-libmpx \
+            --disable-libcilkrts --disable-libvtv --disable-multilib \
+            --with-cpu="cell"
+          make -j$(nproc) all MAKEINFO=true
+          make install MAKEINFO=true
 
-          echo "=== 5/5 Building PSL1GHT (Tools & PPU) ==="
+          echo "=== 5/5 Building PSL1GHT ==="
           cd /tmp/ps3build/PSL1GHT
-          make -C tools CFLAGS="-O2 -w -std=gnu89"
+          make -C tools CFLAGS="-O2 -w -fcommon"
           make -C tools install
           make -C ppu -j$(nproc)
           make -C ppu install
