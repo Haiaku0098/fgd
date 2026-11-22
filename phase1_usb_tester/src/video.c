@@ -13,7 +13,8 @@ int video_init(VideoContext *vctx) {
     void *host_addr = memalign(1024 * 1024, HOST_SIZE);
     if (!host_addr) return -1;
 
-    if (rsxInit(&vctx->context, CB_SIZE, HOST_SIZE, host_addr) != 0) {
+    vctx->context = rsxInit(CB_SIZE, HOST_SIZE, host_addr);
+    if (vctx->context == NULL) {
         return -2;
     }
 
@@ -32,6 +33,7 @@ int video_init(VideoContext *vctx) {
     vconfig.resolution = state.displayMode.resolution;
     vconfig.format     = VIDEO_BUFFER_FORMAT_XRGB;
     vconfig.pitch      = vctx->pitch;
+    vconfig.aspect     = state.displayMode.aspect;
 
     if (videoConfigure(0, &vconfig, NULL, 0) != 0) return -5;
 
