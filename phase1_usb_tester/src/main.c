@@ -86,7 +86,8 @@ int main(int argc, char *argv[]) {
     int kb_connected = 0;
     int kb_active_port = -1;
     char last_key_str[64] = "NONE";
-    uint32_t last_mkey = 0;
+    KbMkey last_mkey;
+    memset(&last_mkey, 0, sizeof(KbMkey));
     uint32_t kb_packet_count = 0;
 
     int mouse_connected = 0;
@@ -112,7 +113,7 @@ int main(int argc, char *argv[]) {
             memset(&kb_info, 0, sizeof(KbInfo));
             if (ioKbGetInfo(&kb_info) == 0) {
                 for (uint32_t p = 0; p < MAX_PORTS; p++) {
-                    if (kb_info.status[p] == KB_STATUS_CONNECTED) {
+                    if (kb_info.status[p] != 0) {
                         kb_connected = 1;
                         if (kb_active_port == -1) kb_active_port = (int)p;
 
@@ -147,13 +148,13 @@ int main(int argc, char *argv[]) {
             memset(&m_info, 0, sizeof(mouseInfo));
             if (ioMouseGetInfo(&m_info) == 0) {
                 for (uint32_t p = 0; p < MAX_PORTS; p++) {
-                    if (m_info.status[p] == MOUSE_STATUS_CONNECTED) {
+                    if (m_info.status[p] != 0) {
                         mouse_connected = 1;
                         if (mouse_active_port == -1) mouse_active_port = (int)p;
 
                         mouseData m_data;
                         memset(&m_data, 0, sizeof(mouseData));
-                        if (ioMouseGetData(p, &m_data) == 0 && m_data.update == MOUSE_DATA_UPDATE) {
+                        if (ioMouseGetData(p, &m_data) == 0 && m_data.update != 0) {
                             mouse_packet_count++;
                             mouse_buttons = m_data.buttons;
                             last_dx       = m_data.x_axis;
@@ -194,11 +195,13 @@ int main(int argc, char *argv[]) {
         snprintf(line_buf, sizeof(line_buf), "Last Key   : %s", last_key_str);
         gfx_draw_string(&vctx, margin_x + 20, cur_y + 85, line_buf, COL_TEXT_WHITE, 2);
 
+        uint8_t mkey_mask = 0;
+        memcpy(&mkey_mask, &last_mkey, sizeof(uint8_t));
         snprintf(line_buf, sizeof(line_buf), "Modifiers  : L-Ctrl:%d L-Shift:%d L-Alt:%d | RawMask:0x%02X",
-                 (last_mkey & KB_MKEY_L_CTRL)  ? 1 : 0,
-                 (last_mkey & KB_MKEY_L_SHIFT) ? 1 : 0,
-                 (last_mkey & KB_MKEY_L_ALT)   ? 1 : 0,
-                 last_mkey);
+                 last_mkey.l_ctrl ? 1 : 0,
+                 last_mkey.l_shift ? 1 : 0,
+                 last_mkey.l_alt ? 1 : 0,
+                 mkey_mask);
         gfx_draw_string(&vctx, margin_x + 20, cur_y + 115, line_buf, COL_TEXT_WHITE, 2);
 
         snprintf(line_buf, sizeof(line_buf), "Packets Rx : %u", kb_packet_count);
@@ -216,9 +219,9 @@ int main(int argc, char *argv[]) {
             gfx_draw_string(&vctx, margin_x + 20, cur_y + 50, "Connection : DISCONNECTED (Plug USB Mouse)", COL_RED, 2);
         }
 
-        int lmb = (mouse_buttons & MOUSE_BUTTON_1) ? 1 : 0;
-        int rmb = (mouse_buttons & MOUSE_BUTTON_2) ? 1 : 0;
-        int mmb = (mouse_buttons & MOUSE_BUTTON_3) ? 1 : 0;
+        int lmb = (mouse_buttons & 0x01) ? 1 : 0;
+        int rmb = (mouse_buttons & 0x02) ? 1 : 0;
+        int mmb = (mouse_buttons & 0x04) ? 1 : 0;
 
         snprintf(line_buf, sizeof(line_buf), "Buttons    : LMB: %s | RMB: %s | MMB: %s (Mask: 0x%02X)",
                  lmb ? "PRESSED " : "RELEASED",
