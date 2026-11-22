@@ -1,0 +1,36 @@
+name: Build PS3 Phase 1 PKG
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build SELF and PKG using ps3dev
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/work" \
+            -w /work/phase1_usb_tester \
+            ps3dev/ps3dev:latest \
+            bash -c '
+              export PS3DEV=/usr/local/ps3dev
+              export PSL1GHT=$(dirname "$(find /usr/local/ps3dev -name ppu_rules | head -n 1)")
+              export PATH="$PATH:$PS3DEV/bin:$PS3DEV/ppu/bin:$PS3DEV/spu/bin"
+              make clean
+              make pkg
+              chmod -R 777 /work/phase1_usb_tester
+            '
+
+      - name: Upload PS3 PKG Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase1_usb_tester_ps3
+          path: |
+            phase1_usb_tester/phase1_usb_tester.pkg
+            phase1_usb_tester/phase1_usb_tester.self
