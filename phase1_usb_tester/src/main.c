@@ -195,13 +195,20 @@ int main(int argc, char *argv[]) {
         snprintf(line_buf, sizeof(line_buf), "Last Key   : %s", last_key_str);
         gfx_draw_string(&vctx, margin_x + 20, cur_y + 85, line_buf, COL_TEXT_WHITE, 2);
 
-        uint8_t mkey_mask = 0;
-        memcpy(&mkey_mask, &last_mkey, sizeof(uint8_t));
-        snprintf(line_buf, sizeof(line_buf), "Modifiers  : L-Ctrl:%d L-Shift:%d L-Alt:%d | RawMask:0x%02X",
-                 last_mkey.l_ctrl ? 1 : 0,
-                 last_mkey.l_shift ? 1 : 0,
-                 last_mkey.l_alt ? 1 : 0,
-                 mkey_mask);
+     uint32_t mkey_val = 0;
+     if (sizeof(last_mkey) >= sizeof(uint32_t)) {
+         memcpy(&mkey_val, &last_mkey, sizeof(uint32_t));
+     } else {
+         uint8_t tmp = 0;
+         memcpy(&tmp, &last_mkey, 1);
+         mkey_val = tmp;
+     }
+     snprintf(line_buf, sizeof(line_buf), "Modifiers  : L-Ctrl:%d L-Shift:%d L-Alt:%d | RawMask:0x%02X",
+              (mkey_val & 0x01) ? 1 : 0,
+              (mkey_val & 0x02) ? 1 : 0,
+              (mkey_val & 0x04) ? 1 : 0,
+              (uint8_t)(mkey_val & 0xFF));
+
         gfx_draw_string(&vctx, margin_x + 20, cur_y + 115, line_buf, COL_TEXT_WHITE, 2);
 
         snprintf(line_buf, sizeof(line_buf), "Packets Rx : %u", kb_packet_count);
