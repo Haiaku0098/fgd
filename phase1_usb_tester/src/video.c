@@ -5,7 +5,7 @@
 #include <sysutil/video.h>
 
 #define CB_SIZE   (0x100000)          /* 1 MB Command Buffer */
-#define HOST_SIZE (2 * 1024 * 1024)   /* 2 MB Host IO Memory (1 MB aligned) */
+#define HOST_SIZE (2 * 1024 * 1024)   /* 2 MB Host IO Memory */
 
 int video_init(VideoContext *vctx) {
     memset(vctx, 0, sizeof(VideoContext));
@@ -20,8 +20,13 @@ int video_init(VideoContext *vctx) {
     videoState state;
     if (videoGetState(0, 0, &state) != 0) return -3;
 
+    /* Gunakan 720p jika tersedia agar kompatibel & ringan di VRAM */
+    uint8_t target_res = VIDEO_RESOLUTION_720;
     videoResolution res;
-    if (videoGetResolution(state.displayMode.resolution, &res) != 0) return -4;
+    if (videoGetResolution(target_res, &res) != 0) {
+        target_res = state.displayMode.resolution;
+        if (videoGetResolution(target_res, &res) != 0) return -4;
+    }
 
     vctx->width  = res.width;
     vctx->height = res.height;
@@ -29,10 +34,10 @@ int video_init(VideoContext *vctx) {
 
     videoConfiguration vconfig;
     memset(&vconfig, 0, sizeof(videoConfiguration));
-    vconfig.resolution = state.displayMode.resolution;
+    vconfig.resolution = target_res;
     vconfig.format     = VIDEO_BUFFER_FORMAT_XRGB;
     vconfig.pitch      = vctx->pitch;
-    vconfig.aspect     = state.displayMode.aspect;
+    vconfig.aspect     = VIDEO_ASPECT_16_9;
 
     if (videoConfigure(0, &vconfig, NULL, 0) != 0) return -5;
 
@@ -40,7 +45,7 @@ int video_init(VideoContext *vctx) {
 
     size_t buf_size = vctx->height * vctx->pitch;
     for (int i = 0; i < 2; i++) {
-        vctx->buffers[i] = (uint32_t *)rsxMemalign(64, buf_size);
+        vctx->buffers[i] = (uint32_t *)rsxMemalign(128, buf_size);
         if (!vctx->buffers[i]) return -6;
         memset(vctx->buffers[i], 0, buf_size);
         rsxAddressToOffset(vctx->buffers[i], &vctx->offsets[i]);
@@ -49,11 +54,6 @@ int video_init(VideoContext *vctx) {
 
     vctx->current_buffer = 0;
     gcmResetFlipStatus();
-    gcmSetFlip(vctx->context, vctx->current_buffer);
-    rsxFlushBuffer(vctx->context);
-    gcmSetWaitFlip(vctx->context);
-
-    vctx->current_buffer = 1;
     return 0;
 }
 
@@ -70,14 +70,14 @@ void video_clear(VideoContext *vctx, uint32_t argb_color) {
 }
 
 void video_flip(VideoContext *vctx) {
-    gcmResetFlipStatus();
     gcmSetFlip(vctx->context, vctx->current_buffer);
     rsxFlushBuffer(vctx->context);
     gcmSetWaitFlip(vctx->context);
 
     while (gcmGetFlipStatus() != 0) {
-        usleep(200);
+        usleep(500);
     }
+    gcmResetFlipStatus();
 
     vctx->current_buffer ^= 1;
 }
