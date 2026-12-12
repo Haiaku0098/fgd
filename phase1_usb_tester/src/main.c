@@ -88,9 +88,10 @@ int main(int argc, char *argv[]) {
     sysUtilRegisterCallback(0, sysutil_exit_callback, NULL);
     write_debug_log("[2] sysUtilRegisterCallback OK");
 
+    int gcm_ret = sysModuleLoad(SYSMODULE_GCM_SYS);
     int mod_ret = sysModuleLoad(SYSMODULE_IO);
     char log_buf[128];
-    snprintf(log_buf, sizeof(log_buf), "[3] sysModuleLoad(SYSMODULE_IO) = %d", mod_ret);
+    snprintf(log_buf, sizeof(log_buf), "[3] GCM_SYS=%d, IO=%d", gcm_ret, mod_ret);
     write_debug_log(log_buf);
 
     VideoContext vctx;
