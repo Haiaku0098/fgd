@@ -2,229 +2,54 @@ name: Build PS3 Phase 1 PKG
 
 on:
   push:
-    branches:
-      - main
-      - master
+    branches: [main, master]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
-    env:
-      PS3DEV: /usr/local/ps3dev
-      PSL1GHT: /usr/local/ps3dev
-
+    timeout-minutes: 25
     steps:
-      # --------------------------------------------------
-      # 1. Checkout project
-      # --------------------------------------------------
       - name: Checkout repository
-        uses: actions/checkout@v4
-
-      # --------------------------------------------------
-      # 2. Install dependencies
-      # --------------------------------------------------
-      - name: Install PS3DEV dependencies
-        run: |
-          set -eux
-
-          sudo apt-get update
-
-          sudo apt-get install -y \
-            autoconf \
-            automake \
-            bison \
-            flex \
-            gcc \
-            g++ \
-            make \
-            libelf-dev \
-            texinfo \
-            libncurses-dev \
-            patch \
-            python3 \
-            python-is-python3 \
-            python3-setuptools \
-            subversion \
-            wget \
-            curl \
-            zlib1g-dev \
-            libtool \
-            libtool-bin \
-            bzip2 \
-            xz-utils \
-            libgmp-dev \
-            libmpfr-dev \
-            libmpc-dev \
-            pkg-config \
-            libssl-dev \
-            clang \
-            git
-
-      # --------------------------------------------------
-      # 3. Restore PS3DEV cache
-      # --------------------------------------------------
-      - name: Restore PS3DEV cache
-        id: ps3dev-cache
-        uses: actions/cache@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: /usr/local/ps3dev
-          key: ps3dev-${{ runner.os }}-2026-v1
+          persist-credentials: false
 
-      # --------------------------------------------------
-      # 4. Build PS3DEV if cache is missing
-      # --------------------------------------------------
-      - name: Build PS3DEV
-        if: steps.ps3dev-cache.outputs.cache-hit != 'true'
+      - name: Cache pinned PS3 SDK
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/kmusb
+          key: kmusb-sdk-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('phase1_usb_tester/build_ubuntu.sh') }}
+
+      - name: Build SELF and PKG with pinned PS3DEV
+        run: bash phase1_usb_tester/build_ubuntu.sh
+
+      - name: Check PS3 binaries and package ID
+        working-directory: phase1_usb_tester
         run: |
-          set -eux
+          python3 - <<'PY'
+          from pathlib import Path
+          for path in ("phase1_usb_tester.self", "build/pkg/USRDIR/EBOOT.BIN"):
+              if Path(path).read_bytes()[:4] != b"SCE\0":
+                  raise SystemExit("Bad SELF header: " + path)
+          pkg = Path("phase1_usb_tester.pkg").read_bytes()
+          if pkg[:4] != b"\x7fPKG" or pkg[0x30:0x54] != b"UP0001-KMUSB0001_00-0000000000000000":
+              raise SystemExit("Bad PKG header or content ID")
+          if int.from_bytes(pkg[0x18:0x20], "big") != len(pkg):
+              raise SystemExit("Truncated PKG")
+          print("Verified SELF, EBOOT and PKG headers,", len(pkg), "bytes")
+          PY
+          sha256sum -c SHA256SUMS
 
-          sudo mkdir -p "$PS3DEV"
-          sudo chown -R "$USER:$USER" "$PS3DEV"
-
-          cd /tmp
-
-          git clone --depth 1 \
-            https://github.com/ps3dev/ps3dev.git
-
-          cd ps3dev
-
-          export PS3DEV=/usr/local/ps3dev
-          export PSL1GHT=$PS3DEV
-
-          export PATH="$PATH:$PS3DEV/bin"
-          export PATH="$PATH:$PS3DEV/ppu/bin"
-          export PATH="$PATH:$PS3DEV/spu/bin"
-
-          ./build-all.sh
-
-      # --------------------------------------------------
-      # 5. Configure PS3DEV environment
-      # --------------------------------------------------
-      - name: Configure PS3DEV environment
-        run: |
-          set -eux
-
-          export PS3DEV=/usr/local/ps3dev
-          export PSL1GHT=$PS3DEV
-
-          export PATH="$PATH:$PS3DEV/bin"
-          export PATH="$PATH:$PS3DEV/ppu/bin"
-          export PATH="$PATH:$PS3DEV/spu/bin"
-
-          echo "PS3DEV=$PS3DEV"
-          echo "PSL1GHT=$PSL1GHT"
-
-          echo "PATH=$PATH"
-
-          echo "=== Checking PPU compiler ==="
-          command -v ppu-gcc
-          ppu-gcc --version
-
-          echo "=== Checking PS3 tools ==="
-          command -v make_self || true
-          command -v make_fself || true
-          command -v pkg.py || true
-          command -v sfo.py || true
-
-          echo "=== PS3DEV directory ==="
-          ls -lah "$PS3DEV"
-
-      # --------------------------------------------------
-      # 6. Build Phase 1
-      # --------------------------------------------------
-      - name: Build Phase 1 SELF and PKG
-        run: |
-          set -eux
-
-          export PS3DEV=/usr/local/ps3dev
-          export PSL1GHT=$PS3DEV
-
-          export PATH="$PATH:$PS3DEV/bin"
-          export PATH="$PATH:$PS3DEV/ppu/bin"
-          export PATH="$PATH:$PS3DEV/spu/bin"
-
-          cd phase1_usb_tester
-
-          echo "=== Project files ==="
-          find . -maxdepth 2 -type f | sort
-
-          # ------------------------------------------------
-          # Fix compatibility with different PSL1GHT versions
-          # ------------------------------------------------
-          KB_H=$(find "$PS3DEV" -path "*/io/kb.h" | head -n 1 || true)
-
-          if [ -n "$KB_H" ]; then
-            echo "Keyboard header: $KB_H"
-
-            if grep -q "nb_keycode" "$KB_H"; then
-              echo "Using nb_keycode API"
-            elif grep -q "len" "$KB_H"; then
-              echo "Using len API"
-
-              if grep -q "nb_keycode" src/main.c; then
-                sed -i 's/nb_keycode/len/g' src/main.c
-              fi
-            fi
-          else
-            echo "WARNING: kb.h not found"
-          fi
-
-          # ------------------------------------------------
-          # Locate sfo.xml
-          # ------------------------------------------------
-          SFO_XML=$(find "$PS3DEV" -name "sfo.xml" -type f | head -n 1 || true)
-
-          if [ -z "$SFO_XML" ]; then
-            echo "ERROR: sfo.xml was not found"
-            exit 1
-          fi
-
-          echo "Using sfo.xml:"
-          echo "$SFO_XML"
-
-          # ------------------------------------------------
-          # Fix Makefile SFO path
-          # ------------------------------------------------
-          if grep -q '\$(PSL1GHT)/bin/sfo.xml' Makefile; then
-            sed -i \
-              "s|\$(PSL1GHT)/bin/sfo.xml|$SFO_XML|g" \
-              Makefile
-          fi
-
-          # ------------------------------------------------
-          # Make sure project includes PSL1GHT headers
-          # ------------------------------------------------
-          sed -i \
-            's|^CFLAGS[[:space:]]*:=.*|CFLAGS      := -O2 -Wall -Wextra -std=gnu99 $(MACHDEP) -I$(CURDIR)/include -I$(PSL1GHT)/ppu/include|' \
-            Makefile
-
-          echo "=== Final Makefile ==="
-          cat Makefile
-
-          echo "=== Cleaning ==="
-          make clean || true
-
-          echo "=== Building ==="
-          make
-
-          echo "=== Building PKG ==="
-          make pkg
-
-          echo "=== Build result ==="
-          ls -lh \
-            phase1_usb_tester.pkg \
-            phase1_usb_tester.self
-
-      # --------------------------------------------------
-      # 7. Upload artifacts
-      # --------------------------------------------------
       - name: Upload PS3 PKG
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: phase1_usb_tester_ps3
           if-no-files-found: error
           path: |
             phase1_usb_tester/phase1_usb_tester.pkg
             phase1_usb_tester/phase1_usb_tester.self
+            phase1_usb_tester/SHA256SUMS
