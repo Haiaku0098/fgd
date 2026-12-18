@@ -1,0 +1,5 @@
+/build/
+/*.elf
+/*.pkg
+/*.self
+/SHA256SUMS

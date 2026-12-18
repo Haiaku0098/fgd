@@ -47,6 +47,8 @@ fi
 ppu-gcc --version
 make clean
 make pkg
+python3 tests/check_startup.py
+if [[ "${1:-}" == --test ]]; then bash tests/run.sh; fi
 test -s phase1_usb_tester.pkg
 test -s phase1_usb_tester.self
 sha256sum phase1_usb_tester.pkg phase1_usb_tester.self > SHA256SUMS

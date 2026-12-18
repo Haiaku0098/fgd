@@ -25,7 +25,7 @@ jobs:
           key: kmusb-sdk-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('phase1_usb_tester/build_ubuntu.sh') }}
 
       - name: Build SELF and PKG with pinned PS3DEV
-        run: bash phase1_usb_tester/build_ubuntu.sh
+        run: bash phase1_usb_tester/build_ubuntu.sh --test
 
       - name: Check PS3 binaries and package ID
         working-directory: phase1_usb_tester
