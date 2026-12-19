@@ -70,14 +70,14 @@ static int free_slot(void) {
 static const char *request_plugin(void) {
     if (!local_page(PAGE)) return "webMAN tidak merespons. Periksa webMAN MOD dan PS3MAPI.";
     int slot = free_slot();
-    if (slot == -2) return "Plugin sudah dimuat. Keluar ke XMB lalu buka game.";
+    if (slot == -2) return "Plugin sudah dimuat di slot webMAN.";
     if (slot <= 0) return "Slot kosong tidak terdeteksi. Periksa menu VSH Plugins di webMAN.";
     char path[160];
     snprintf(path, sizeof(path), PAGE "?load_slot=%d&prx=" MODULE, slot);
     if (local_page(path) && free_slot() == -2)
-        return "Plugin dimuat. Keluar ke XMB lalu buka game.";
+        return "Plugin dimuat di slot webMAN.";
     if (local_page(PAGE) && free_slot() == -2)
-        return "Plugin dimuat. Keluar ke XMB lalu buka game.";
+        return "Plugin dimuat di slot webMAN.";
     return "Belum terkonfirmasi. Periksa VSH Plugins atau km_mapper.log.";
 }
 

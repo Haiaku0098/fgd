@@ -7,6 +7,28 @@
 #include <stdio.h>
 #include <string.h>
 
+/* A webMAN slot alone cannot tell the launcher whether this worker
+   actually started. Acknowledge only a fresh request from the mapper.
+   There is no periodic disk write and no access to keyboard data here. */
+void remember_notice(const char *message) {
+    LastResult result = {0};
+    snprintf(result, sizeof(result), "%s", message);
+    if (!km_write(KM_LAST_FILE, result, sizeof(result))) log_event("Status write failed");
+}
+
+void reply_to_launcher(void) {
+    uint64_t ping = 0;
+    PluginReply previous;
+    if (km_read(KM_PING_FILE, &ping, sizeof(ping)) != 1 || !ping) return;
+    if (km_read(KM_PONG_FILE, &previous, sizeof(previous)) == 1 &&
+        previous.request == ping && previous.major == KM_MAJOR && previous.minor == KM_MINOR) return;
+    PluginReply reply = { ping, KM_MAJOR, KM_MINOR };
+    if (km_write(KM_PONG_FILE, &reply, sizeof(reply))) {
+        remember_notice("M1 | Plugin v" KM_VERSION " siap, menunggu game");
+        log_event("Launcher acknowledged v" KM_VERSION);
+    }
+}
+
 /* The XMB owns its input libraries. End only libraries we started and
    restore the keyboard mode we temporarily borrowed for this game. */
 static void restore_keyboard(Session *s) {
@@ -389,9 +411,17 @@ int session_step(Session *s, uint32_t game_pid) {
     if (!game_pid || s->disabled) return 200;
     if (!s->active) {
         TitleId id = {0};
-        if (!game_title(id) || !title_valid(id)) {
-            if (!strcmp(id, "KMUSB0001")) s->disabled = 1;
-            else if (++s->attempts == 60) {
+        int known = game_title(id);
+        if (known && !strcmp(id, "KMUSB0001")) {
+            /* The editor can reopen F9 repeatedly. Do not permanently
+               disable this PID or consume its one-shot game request. */
+            reply_to_launcher();
+            s->attempts = 0;
+            s->title[0] = 0;
+            return 400;
+        }
+        if (!known || !title_valid(id)) {
+            if (++s->attempts == 60) {
                 log_event("No valid game Title ID");
                 game_notice("KM | Title ID tidak terbaca");
                 s->disabled = 1;

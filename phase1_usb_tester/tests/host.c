@@ -14,6 +14,7 @@
 #include "paint.h"
 #include <stdarg.h>
 #include "app.h"
+#include "diagnostics.h"
 #include <io/pad.h>
 
 static sysutilCallback callback;
@@ -90,7 +91,18 @@ s32 ioKbSetCodeType(u32 p, KbCodeType type) {
     assert(type == KB_CODETYPE_RAW);
     return scenario("mode-error") ? -1 : 0;
 }
-s32 ioKbSetReadMode(u32 p, KbRmode m) { assert(m == KB_RMODE_PACKET); return 0; }
+static int char_mode;
+s32 ioKbSetReadMode(u32 p, KbRmode m) {
+    assert(m == KB_RMODE_PACKET || m == KB_RMODE_INPUTCHAR);
+    if (scenario("packet-only") && m == KB_RMODE_INPUTCHAR) return -1;
+    if (scenario("restore-packet") && char_mode && m == KB_RMODE_PACKET) {
+        char_mode = 0;
+        return -1;
+    }
+    char_mode = m == KB_RMODE_INPUTCHAR;
+    if (scripted()) printf("mode %u %s\n", flips, char_mode ? "event" : "packet");
+    return 0;
+}
 s32 ioKbRead(u32 p, KbData *k) {
     assert(p == 0 && !scenario("mode-error"));
     if (scripted()) {
@@ -105,6 +117,17 @@ s32 ioKbRead(u32 p, KbData *k) {
                 if (scenario("only-mod")) k->nb_keycode = 0;
             }
         } else k->keycode[0] = code;
+        if (code == 0xf8) {
+            k->mkey._KbMkeyU.mkeys = 32;
+            k->keycode[0] = KB_RAWKEY_SPACE;
+        }
+        if (code == 0xf7 || code == 0xf6) {
+            /* Simulated device with no PACKET press until its peer is
+               released. A character event reports the lone held key. */
+            k->keycode[0] = 0;
+            k->nb_keycode = 0;
+            k->mkey._KbMkeyU.mkeys = (code == 0xf6 || char_mode) ? 2 : 0;
+        }
         if (code == 0xf9 || code == 0xfa) {
             k->mkey._KbMkeyU.mkeys = 1;
             k->keycode[0] = code == 0xf9 ? KB_RAWKEY_ENTER : KEY_RSHIFT;
@@ -314,6 +337,16 @@ int __wrap_app_frame(App *a, const Inputs *in, int paused) {
 int test_local_webman(const char *path, char *out, unsigned capacity) {
     static int loaded;
     if (!strcmp(path, "/vshplugin.ps3mapi")) {
+        if (scenario("wm-reply") || scenario("wm-stale") || scenario("wm-version")) {
+            PluginReply reply = {0, KM_MAJOR, KM_MINOR};
+            assert(km_read(KM_PING_FILE, &reply.request, sizeof(reply.request)) == 1);
+            if (scenario("wm-stale")) --reply.request;
+            if (scenario("wm-version")) --reply.minor;
+            assert(km_write(KM_PONG_FILE, &reply, sizeof(reply)));
+            LastResult last = "KM | H4-A | Tidak ada perangkat yang ditawarkan USB";
+            assert(km_write(KM_LAST_FILE, last, sizeof(last)));
+            loaded = 1;
+        }
         if (scenario("wm-off")) return 0;
         if (scenario("wm-full")) {
             snprintf(out, capacity, "<table>VSH Plugins<input name=\"unload_slot\" type=\"hidden\" value=\"6\"></table>");

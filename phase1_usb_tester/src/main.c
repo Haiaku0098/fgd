@@ -57,7 +57,7 @@ int main(void) {
     log_event("[7] Input loop");
     unsigned frames = 0;
     while (check_running()) {
-        inputs_poll(&inputs, app.output.port);
+        inputs_poll(&inputs, app.output.port, app.screen == CAPTURE && !app.wait_release && !menu_open && !drawing);
         if (app_frame(&app, &inputs, menu_open || drawing)) {
             log_event("Exit requested by ESC");
             break;

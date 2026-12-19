@@ -16,8 +16,12 @@ typedef struct {
     int game_count, game_row, driving, dedicated;
     uint8_t launch_mode, modifier, held_mods;
     char usb_id[9];
+    LastResult last_result;
+    uint64_t ping;
+    int64_t ping_until, ping_next;
+    int confirmed;
     int category, selected, wait_release, swapped;
-    const char *notice;
+    const char *notice, *webman_status;
     uint8_t previous[256], previous_buttons;
     uint16_t previous_pad;
     int paused;

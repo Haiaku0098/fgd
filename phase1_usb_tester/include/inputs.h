@@ -9,6 +9,8 @@ typedef struct {
     uint8_t connected_pads, virtual_pads, ports_valid;
     int kb_port, mouse_port;
     int kb_mode_ok, esc_armed, kb_result;
+    int char_mode, char_unavailable;
+    uint8_t last_modifiers;
     char last_key[64];
     uint8_t modifiers, buttons;
     uint8_t keys[256];
@@ -19,7 +21,7 @@ typedef struct {
 
 int keyboard_report(Inputs *in, int port);
 void inputs_init(Inputs *in);
-void inputs_poll(Inputs *in, int virtual_port);
+void inputs_poll(Inputs *in, int virtual_port, int capture);
 void inputs_end(const Inputs *in);
 
 #endif

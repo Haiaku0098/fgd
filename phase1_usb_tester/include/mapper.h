@@ -35,6 +35,11 @@ const char *key_name(unsigned key, char text[8]);
 #define KM_HISTORY 8
 #define KM_TEST_ID "GMPADTEST"
 #define KM_TEST_FILE KM_DIR "km_test.bin"
+#define KM_PING_FILE KM_DIR "km_ping.bin"
+#define KM_PONG_FILE KM_DIR "km_pong.bin"
+#define KM_LAST_FILE KM_DIR "km_last.bin"
+typedef struct { uint64_t request; uint32_t major, minor; } PluginReply;
+typedef char LastResult[96];
 #define KM_TEST_ARMED 0x23
 #define KM_USB_ARMED 0x24
 #define KM_HID_ARMED 0x27

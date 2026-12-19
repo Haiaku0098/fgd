@@ -181,7 +181,8 @@ static void usb(const Inputs *in) {
               "%s     Ctrl %d     Shift %d     Alt %d", side ? "Kanan" : "Kiri",
               !!(bits & 1), !!(bits & 2), !!(bits & 4));
     }
-    label(68, 331, 20, MUTED, "Paket    %u        Mask 0x%02X", in->kb_packets, in->modifiers);
+    label(68, 331, 18, MUTED, "Paket    %u        Mask 0x%02X       Terakhir 0x%02X",
+          in->kb_packets, in->modifiers, in->last_modifiers);
     if (in->mouse_init) label(630, 176, 20, RED, "INIT ERROR   0x%08X", (unsigned)in->mouse_init);
     else if (in->mouse_port < 0) label(630, 176, 20, MUTED, "Belum terhubung");
     else label(630, 176, 20, INK, "Kiri %d     Kanan %d     Tengah %d     Mask 0x%02X",
@@ -231,11 +232,13 @@ static void live_status(const App *a, const Inputs *in) {
           v->initialized ? "Stop" : "Uji");
 }
 
-static void controls(const App *a) {
+static void controls(const App *a, const Inputs *in) {
     if (a->screen == CAPTURE) {
         label(48, 633, 19, GOLD, "%s     %s", action_name[a->selected],
-              a->wait_release ? "Lepaskan semua tombol..." : "Tekan tombol keyboard atau klik mouse.");
-        label(48, 667, 18, INK, "Esc / O    Batal          Tombol yang sudah dipakai akan ditukar.       Untuk memasang Esc, gunakan F12 di Edit.");
+              a->wait_release ? "Lepaskan semua tombol..." :
+              in->char_mode ? "Tekan satu tombol atau klik mouse.    RAW / EVENT" :
+              "Tekan satu tombol atau klik mouse.    RAW / PACKET");
+        label(48, 667, 18, INK, "Ctrl, Shift atau Alt belum terbaca?    R3 atau Esc lalu F4 untuk memilih manual.       Esc / O  Batal");
     } else if (a->screen == MODIFIER) {
         label(48, 633, 19, BLUE, "Panah / D-pad    Pilih tombol dan sisi         Enter / X    Pasang         Esc / O    Batal");
         label(48, 667, 18, INK, "Tombol yang sudah dipakai akan ditukar. Simpan perubahan di layar Edit dengan F2.");
@@ -294,7 +297,11 @@ static void launch_screen(const App *a) {
     frame(44, 92, 1192, 521);
     label(67, 106, 20, BLUE, "PLUGIN GAME    /    webMAN MOD");
     label(76, 164, 25, INK, "Aktifkan plugin v" KM_VERSION " untuk sesi PS3 ini?");
-    label(76, 210, 19, MUTED, "webMAN MOD memuat plugin untuk satu sesi. Restart PS3 untuk melepasnya.");
+    if (a->webman_status && !a->confirmed && !a->ping)
+        label(76, 210, 18, GOLD, "Status awal     %s", a->webman_status);
+    else if (a->last_result[0] && !a->webman_status)
+        label(76, 210, 18, BLUE, "Hasil terakhir     %.65s", a->last_result);
+    else label(76, 210, 19, MUTED, "webMAN MOD memuat plugin untuk satu sesi. Restart PS3 untuk melepasnya.");
     label(76, 266, 20, BLUE, "Jika game hanya membaca P1");
     label(76, 304, 19, INK, "Sebelum membuka game, pindahkan stik fisik ke P2 dari XMB agar P1 kosong.");
     label(76, 338, 18, MUTED, "Settings  >  Accessory Settings  >  Reassign Controllers");
@@ -310,8 +317,8 @@ static void launch_screen(const App *a) {
           analog ? "Khusus Gamepad Test di P1. Analog kanan bergerak ke kanan, ke kiri, lalu ke tengah." :
           "Gamepad Test P1 memakai USB AUTO. Pilih F8 untuk mencoba HID jika muncul K5.");
     label(76, 460, 18, MUTED, "%s", hid ?
-          "Setelah Esc dua kali, lepas keyboard. Buka Gamepad Test dengan stik. Pasang saat H1." :
-          "Setelah notifikasi siap, tekan Esc dua kali. Buka aplikasi yang akan diuji.");
+          "Tunggu M1, tekan Esc dua kali, lepas keyboard. Buka Gamepad Test. Pasang saat H1." :
+          "Setelah muncul M1 di sini, tekan Esc dua kali. Buka aplikasi yang akan diuji.");
     int incomplete = hid && a->usb_id[0] && strlen(a->usb_id) < 8;
     if (hid) {
         label(76, 498, 17, a->usb_id[0] ? GOLD : BLUE, "ID USB opsional    %s",
@@ -319,12 +326,14 @@ static void launch_screen(const App *a) {
         label(440, 498, 17, MUTED, "Ketik 4 digit VID lalu 4 digit PID     Bksp  Koreksi     Del  Auto");
     }
     panel(72, 535, 1136, 60, 6, GLOW, GLOW);
-    label(95, 553, 20, a->notice || incomplete ? GOLD : INK, "%s", a->notice ? a->notice :
+    label(95, 553, 20, a->confirmed ? GREEN : a->notice || incomplete ? GOLD : INK, "%s", a->notice ? a->notice :
           incomplete ? "Lengkapi 8 digit ID (0-9, A-F) atau tekan Del untuk Auto." :
           hid ? "Enter / X    Uji HID sekali di Gamepad Test" :
           usb ? "Enter / X    Coba keyboard USB untuk satu game" :
           analog ? "Enter / X    Aktifkan plugin dan uji analog" : "Enter / X    Aktifkan plugin");
-    label(48, 644, 19, INK, "Esc / O    Kembali");
+    if (a->ping) label(48, 644, 19, GOLD, "M0 | Tunggu jawaban plugin hingga 8 detik. Lanjut setelah muncul M1.");
+    else if (a->confirmed && hid) label(48, 644, 19, GREEN, "Di XMB lepas keyboard. Pasang saat H1. Jika tidak ada kode, buka lagi F9 untuk melihat hasil.");
+    else label(48, 644, 19, INK, "Esc / O    Kembali");
 }
 
 void draw(VideoContext *v, const App *a, const Inputs *in) {
@@ -338,7 +347,7 @@ void draw(VideoContext *v, const App *a, const Inputs *in) {
             overview(a);
             table(a);
             if (a->screen == LIVE) live_status(a, in);
-            else controls(a);
+            else controls(a, in);
         }
     }
     paint_end(v);

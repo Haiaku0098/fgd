@@ -30,6 +30,8 @@ typedef struct {
 } Session;
 
 void game_notice(const char *message);
+void remember_notice(const char *message);
+void reply_to_launcher(void);
 int game_title(TitleId title);
 int game_views(void);
 void hid_step(Session *s);

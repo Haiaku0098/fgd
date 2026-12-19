@@ -106,6 +106,14 @@ script("pick-mod", "3a 00 3d 00 51 00 4f 00 28 00 3b 00 3a 00 e6 00 e2",
 script("pick-reload", "e6 00 e2", "state 1 X1", "state 3 X0", keep=True)
 script("pick-swap", "3a 00 3d 00 52 00 28 00 3a 00 e0 00 e1", "Ditukar dengan L3",
        "state 11 X1 L30", "state 13 X0 L31")
+script("capture-event", "3a 00 28 00 f7 00 3a 00 1a 00", "mode 5 event", "mode 6 packet",
+       "menu 5 screen2", "state 9 X0 L30 R20 L128,0", "state 10 X0 L30 R20 L128,128")
+script("packet-only", "3a 00 28 00 f7 f6 00", "menu 5 screen3", "menu 6 screen2", "keye1")
+script("event-chord", "3a 00 28 00 f8 00 3a 00 e5 00 2c", "keye5", "state 9 X1", "state 11 X0")
+script("restore-packet", "3a 00 28 00 e5 00 00 3a 00 e5", "Keyboard packet restore failed",
+       "mode 7 packet", "state 10 X1")
+script("event-cancel", "3a 00 28 00 00 29 00", "mode 5 event", "RAW / EVENT", "mode 7 packet",
+       "menu 6 screen2", at=5)
 script("capture-enter", "3a 00 28 00 28 00 3a 00 28", "state 9 X1", "key28")
 script("capture-f1", "3a 00 28 00 3a 00 3a 00 3a 00 fe", "state 9 X1", "menu 11 screen2")
 script("capture-esc", "00 3a 00 45 00 3a 00 29", "state 8 X1", "Esc dipasang")
@@ -218,5 +226,12 @@ script("wm-storage", "42 00 3f 00 28", "Mode plugin gagal", reject=["webMAN load
 script("wm-full", "42 00 28 00", "Slot kosong tidak terdeteksi", reject=["webMAN load request"])
 script("wm-off", "42 00 28 00", "webMAN tidak merespons", reject=["webMAN load request"])
 script("wm-already", "42 00 28 00", "Plugin sudah dimuat", reject=["webMAN load request"])
+script("wm-reply", "42 00 41 00 28 00 00", "M0 | Tunggu", "M1 | Plugin", "VSH replied", at=7)
+script("wm-last", "42 00", "Hasil terakhir     KM | H4-A", keep=True, at=2)
+script("wm-version", "42 00 28 00", "M3 | Versi plugin berbeda", reject=["M1 | Plugin"])
+script("wm-stale", "42 00 28 " + "00 "*85, "M2 | Plugin belum menjawab",
+       "Status awal     Plugin sudah dimuat", reject=["M1 | Plugin"], at=86)
+script("wm-off", "42 00 28 " + "00 "*85, "M2 | Plugin belum menjawab",
+       "Status awal     webMAN tidak merespons", reject=["M1 | Plugin"], at=86)
 script("wm-cancel", "42 00 29 00", "menu 3 screen0", reject=["webMAN load request"])
 print(count, "host tests passed")

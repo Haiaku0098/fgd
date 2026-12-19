@@ -3,6 +3,7 @@
 #include "diagnostics.h"
 #include <io/kb.h>
 #include <io/pad.h>
+#include <lv2/systime.h>
 #include <string.h>
 
 const int category_start[CATEGORIES] = { CROSS, LS_UP, DP_UP, CROSS };
@@ -45,7 +46,16 @@ static void assign_key(App *a, unsigned key) {
 }
 
 static void capture(App *a, const Inputs *in) {
-    for (int k = 4; k <= KEY_RGUI; ++k) {
+    /* A modifier can arrive with a regular key in one event. Prefer the
+       modifier, so holding Shift while tapping Space cannot bind Space
+       when its report includes the Shift bit. */
+    for (int k = KEY_CTRL; k <= KEY_RGUI; ++k) {
+        if (in->keys[k] && !a->previous[k]) {
+            assign_key(a, k);
+            return;
+        }
+    }
+    for (int k = 4; k < KEY_CTRL; ++k) {
         if (!in->keys[k] || a->previous[k]) continue;
         assign_key(a, k);
         return;
@@ -206,6 +216,38 @@ static void edit_usb_id(App *a, const Inputs *in) {
     }
 }
 
+static void open_launcher(App *a) {
+    a->notice = NULL;
+    a->webman_status = NULL;
+    a->launch_mode = a->confirmed = 0;
+    a->ping = 0;
+    a->last_result[0] = 0;
+    if (km_read(KM_LAST_FILE, a->last_result, sizeof(a->last_result)) != 1) a->last_result[0] = 0;
+    a->last_result[sizeof(a->last_result)-1] = 0;
+    for (char *p = a->last_result; *p; ++p)
+        if ((unsigned char)*p < 32 || (unsigned char)*p > 126) *p = ' ';
+    a->screen = LAUNCH;
+}
+
+static void poll_launcher(App *a) {
+    if (!a->ping) return;
+    int64_t now = sysGetSystemTime();
+    if (now < a->ping_next) return;
+    a->ping_next = now + 200000;
+    PluginReply reply;
+    if (km_read(KM_PONG_FILE, &reply, sizeof(reply)) == 1 && reply.request == a->ping) {
+        a->confirmed = reply.major == KM_MAJOR && reply.minor == KM_MINOR;
+        a->notice = a->confirmed ? "M1 | Plugin v" KM_VERSION " siap. Tekan Esc dua kali lalu buka game." :
+                                   "M3 | Versi plugin berbeda. Restart PS3 secara normal.";
+        log_event("VSH replied v%u.%u", (unsigned)reply.major, (unsigned)reply.minor);
+        a->ping = 0;
+    } else if (now >= a->ping_until) {
+        log_event("No VSH confirmation after launch");
+        a->notice = "M2 | Plugin belum menjawab. Cek webMAN dan versi plugin.";
+        a->ping = 0;
+    }
+}
+
 static void launch(App *a) {
     uint8_t request[5] = {a->launch_mode}, saved[5];
     unsigned size = 1;
@@ -228,7 +270,19 @@ static void launch(App *a) {
         a->notice = "Mode plugin gagal disimpan. Cek ruang penyimpanan.";
     else {
         log_event("Launch mode verified=%02X", (unsigned)a->launch_mode);
-        a->notice = launch_game_mapper();
+        a->ping = (uint64_t)sysGetSystemTime() + 1;
+        PluginReply prior;
+        if (km_read(KM_PONG_FILE, &prior, sizeof(prior)) == 1 && prior.request == a->ping)
+            ++a->ping;
+        if (!km_write(KM_PING_FILE, &a->ping, sizeof(a->ping))) {
+            a->ping = 0;
+            a->notice = "M4 | Permintaan cek plugin gagal disimpan.";
+            return;
+        }
+        a->notice = a->webman_status = launch_game_mapper();
+        log_event("webMAN | %s", a->notice);
+        a->ping_next = sysGetSystemTime();
+        a->ping_until = a->ping_next + 8000000;
     }
 }
 
@@ -260,6 +314,7 @@ int app_frame(App *a, const Inputs *in, int paused) {
     } else if (a->screen == MODIFIER) {
         pick_modifier(a, in);
     } else if (a->screen == LAUNCH) {
+        poll_launcher(a);
         if (BACK) {
             a->screen = LIVE;
             a->wait_release = 1;
@@ -277,6 +332,7 @@ int app_frame(App *a, const Inputs *in, int paused) {
         game_picker(a, in);
     } else if (a->screen == CAPTURE) {
         if (BACK) { a->screen = EDIT; a->notice = NULL; }
+        else if (PAD(PAD_CTRL_R3)) { a->screen = MODIFIER; a->modifier = KEY_CTRL; }
         else capture(a, in);
     } else if (a->screen == RESET) {
         if (ACCEPT) {
@@ -311,11 +367,7 @@ int app_frame(App *a, const Inputs *in, int paused) {
     } else if (a->screen == USB) {
         if (HIT(F4) || BACK) { a->screen = LIVE; a->wait_release = 1; }
     } else if (shortcut(a, in, KB_RAWKEY_F9) || PAD(PAD_CTRL_TRIANGLE << 8)) {
-        if (can_switch(a)) {
-            a->notice = NULL;
-            a->launch_mode = 0;
-            a->screen = LAUNCH;
-        }
+        if (can_switch(a)) open_launcher(a);
     } else if (shortcut(a, in, KB_RAWKEY_F2) && memcmp(&a->profile, &a->saved, sizeof(Profile))) {
         save(a);
     } else if (shortcut(a, in, KB_RAWKEY_ESCAPE)) {

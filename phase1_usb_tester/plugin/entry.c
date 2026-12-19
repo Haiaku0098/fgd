@@ -66,7 +66,13 @@ void log_event(const char *format, ...) {
 
 #endif
 
-void game_notice(const char *message) { vshNotify(message); }
+void game_notice(const char *message) {
+#ifndef KM_PORTABLE
+    /* Save the last session status even if the XMB overlay is hidden. */
+    if (game.pid) remember_notice(message);
+#endif
+    vshNotify(message);
+}
 
 /* Find reports loaded views, not which ones are visible. */
 int game_views(void) {
@@ -114,6 +120,7 @@ static void run(vsh_plugin_thread *t) {
     portable_stop(&game);
 #else
     log_event("KM Mapper VSH v" KM_VERSION " started");
+    reply_to_launcher();
     game_notice("KM Mapper v" KM_VERSION " siap | Buka game PS3");
     while (!vshPluginShouldStop(t)) {
         u32 pid = vshmain_get_running_mode() == VSH_RUNNING_GAME ?

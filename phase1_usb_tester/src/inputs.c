@@ -100,7 +100,7 @@ int keyboard_report(Inputs *in, int port) {
 }
 
 #ifndef KM_VSH
-static void poll_keyboard(Inputs *in) {
+static void poll_keyboard(Inputs *in, int capture) {
     KbInfo info = {0};
     int port = !ioKbGetInfo(&info) && !(info.info & 1) ? first_port(info.status) : -1;
     if (in->kb_port != port) {
@@ -108,6 +108,8 @@ static void poll_keyboard(Inputs *in) {
         release_keys(in);
         in->esc_armed = in->kb_mode_ok = 0;
         in->kb_packets = 0;
+        in->char_mode = in->char_unavailable = 0;
+        in->last_modifiers = 0;
         strcpy(in->last_key, "NONE");
         if (port >= 0) {
             int raw = ioKbSetCodeType(port, KB_CODETYPE_RAW);
@@ -118,7 +120,29 @@ static void poll_keyboard(Inputs *in) {
         }
     }
     if (port < 0 || !in->kb_mode_ok) return;
+    /* For one binding use the RAW event stream, after the activation
+       key has been released. Some keyboards only update packet mkey on
+       a second key's release. Never use character mode for held axes. */
+    if (capture && !in->char_mode && !in->char_unavailable) {
+        int rc = ioKbSetReadMode(port, KB_RMODE_INPUTCHAR);
+        in->char_mode = !rc;
+        in->char_unavailable = !!rc;
+        if (rc) log_event("Keyboard capture mode unavailable rc=%08X", (unsigned)rc);
+    } else if (!capture && in->char_mode) {
+        int rc = ioKbSetReadMode(port, KB_RMODE_PACKET);
+        in->char_mode = 0;
+        release_keys(in);
+        if (rc) {
+            /* Drop every held action and reconfigure on the next frame. */
+            log_event("Keyboard packet restore failed rc=%08X", (unsigned)rc);
+            in->kb_port = -1;
+            in->kb_mode_ok = 0;
+            return;
+        }
+    }
+    if (in->char_mode) release_keys(in);
     if (!keyboard_report(in, port)) return;
+    if (in->modifiers) in->last_modifiers = in->modifiers;
     if (!in->keys[KB_RAWKEY_ESCAPE]) in->esc_armed = 1;
     if (!in->esc_armed) in->keys[KB_RAWKEY_ESCAPE] = 0;
 }
@@ -176,15 +200,18 @@ static void poll_controller(Inputs *in, int virtual_port) {
     else if (data.len >= 4) in->pad_buttons = (data.button[2] & 255) | ((data.button[3] & 255) << 8);
 }
 
-void inputs_poll(Inputs *in, int virtual_port) {
+void inputs_poll(Inputs *in, int virtual_port, int capture) {
     if (!in->pad_init) poll_controller(in, virtual_port);
-    if (!in->kb_init) poll_keyboard(in);
+    if (!in->kb_init) poll_keyboard(in, capture);
     if (!in->mouse_init) poll_mouse(in);
 }
 
 void inputs_end(const Inputs *in) {
     if (!in->pad_init) ioPadEnd();
     if (!in->mouse_init) ioMouseEnd();
-    if (!in->kb_init) ioKbEnd();
+    if (!in->kb_init) {
+        if (in->kb_port >= 0 && in->char_mode) ioKbSetReadMode(in->kb_port, KB_RMODE_PACKET);
+        ioKbEnd();
+    }
 }
 #endif
