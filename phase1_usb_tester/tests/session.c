@@ -9,6 +9,7 @@
 #include "diagnostics.h"
 #ifdef __PPU__
 #include <sys/process.h>
+#include <sys/systime.h>
 SYS_PROCESS_PARAM(1001, 0x100000);
 int check_running(void) { return 1; }
 #endif
@@ -17,7 +18,9 @@ static Session session;
 static TitleId title;
 static int intercepted, present = 1, reads, disconnected;
 #ifndef __PPU__
-static int insert_error;
+static int insert_error, reject_neutral, registrations, unregistrations, inserts;
+static s64 clock_us;
+s64 sysGetSystemTime(void) { return clock_us; }
 #endif
 static int old_mode = KB_RMODE_INPUTCHAR, old_type = KB_CODETYPE_ASCII;
 static int key, mods, dx, buttons;
@@ -45,31 +48,49 @@ int km_write(const char *path, const void *buf, unsigned size) {
 }
 
 int game_title(TitleId id) { strcpy(id, title); return !!*id; }
-void game_notice(const char *msg) { (void)msg; }
+static int port_failures, probes, unknown_notice;
+void game_notice(const char *msg) {
+    if (strstr(msg, "Port tak terbaca")) ++unknown_notice;
+    assert(!strstr(msg, "Stik P0"));
+}
+static int delay_port(void) { return ++probes <= port_failures; }
+#ifdef __PPU__
+s32 __real_ioPadLddGetPortNo(s32 h);
+s32 __wrap_ioPadLddGetPortNo(s32 h) {
+    return delay_port() ? (s32)PAD_ERROR_INVALID_PARAMETER : __real_ioPadLddGetPortNo(h);
+}
+#endif
 #ifndef __PPU__
 void log_event(const char *format, ...) { (void)format; }
 static int registered;
 s32 ioPadGetInfo2(padInfo2 *p) { p->max = 7; return 0; }
 s32 ioPadInit(u32 n) { assert(0); return -1; }
 s32 ioPadEnd(void) { assert(0); return -1; }
-s32 ioPadLddRegisterController(void) { assert(!registered); registered = 1; return 11; }
-s32 ioPadLddGetPortNo(s32 h) { assert(h == 11 && registered); return 1; }
+s32 ioPadLddRegisterController(void) { assert(!registered); ++registrations; registered = 1; return 11; }
+s32 ioPadLddGetPortNo(s32 h) { assert(h == 11 && registered);
+    return delay_port() ? (s32)PAD_ERROR_INVALID_PARAMETER : 1; }
 s32 ioPadLddUnregisterController(s32 h) {
     assert(registered && h == 11);
     assert(!last.button[2] && !last.button[3]);
     for (int i = 4; i < 8; ++i) assert(last.button[i] == 128);
+    ++unregistrations;
     registered = 0;
     return 0;
 }
 u32 ioPadLddDataInsert(s32 h, padData *d) {
     assert(h == 11 && registered);
+    ++inserts;
+    if (reject_neutral) {
+        assert(!d->button[2] && !d->button[3]);
+        return PAD_ERROR_INVALID_PARAMETER;
+    }
     if (insert_error && d->button[3]) return 1;
     last = *d;
     return 0;
 }
 #endif
 
-/* The PPU test wraps just the input hardware. The output uses RPCS3 sys_io. */
+/* PPU uses RPCS3 sys_io with simulated USB input and optional port lookup errors. */
 #ifdef __PPU__
 #define MOCK(f) __wrap_##f
 #else
@@ -102,11 +123,62 @@ static void tick(int pid, int k) {
     key = k;
     session_step(&session, pid);
 #ifdef __PPU__
-    if (session.active && session.output.port >= 0) {
+    if (session.active && session.output.ready) {
         padData d = {0};
-        if (ioPadGetData(session.output.port, &d) == 0 && d.len >= 8) last = d;
+        /* Only the test harness reads the real emulator port for verification. */
+        int port = __real_ioPadLddGetPortNo(session.output.handle);
+        assert(port >= 0 && port < MAX_PORT_NUM);
+        if (ioPadGetData(port, &d) == 0 && d.len >= 8) last = d;
     }
 #endif
+}
+
+static void wait_probe(void) {
+#ifdef __PPU__
+    sysUsleep(105000);
+#else
+    clock_us += 100000;
+#endif
+}
+
+static void port_tests(void) {
+    int before = reads;
+    probes = 0; port_failures = 5;
+    tick(5, 0); tick(5, 0);
+    assert(session.active && !session.output.ready && reads == before);
+    for (int i = 0; i < 4; ++i) { wait_probe(); tick(5, KB_RAWKEY_SPACE); }
+    assert(probes == 5 && reads == before);
+    wait_probe(); tick(5, 0);
+    assert(session.output.ready && session.output.port >= 0 && probes == 6);
+    tick(5, KB_RAWKEY_SPACE); assert(last.button[3] == PAD_CTRL_SQUARE);
+    tick(0, 0);
+    log_event("KM delayed port 80121102, readback OK");
+
+    probes = 0; port_failures = 30;
+    tick(6, 0); tick(6, 0);
+    for (int i = 0; i < 20; ++i) { wait_probe(); tick(6, 0); }
+    assert(probes == 21 && session.output.ready && session.output.port == -1);
+    assert(unknown_notice == 1);
+    tick(6, KB_RAWKEY_SPACE); assert(last.button[3] == PAD_CTRL_SQUARE);
+    tick(0, 0);
+    log_event("KM port unavailable, handle-only readback OK");
+#ifndef __PPU__
+    probes = 0; reject_neutral = 1;
+    int opens = registrations, reports = inserts;
+    tick(7, 0); tick(7, 0);
+    for (int i = 0; i < 100; ++i) tick(7, KB_RAWKEY_SPACE);
+    assert(probes == 1 && inserts == reports);
+    for (int i = 0; i < 23; ++i) { wait_probe(); tick(7, KB_RAWKEY_SPACE); }
+    assert(session.disabled && !registered && probes == 21 && unknown_notice == 1);
+    assert(registrations == opens + 1 && registrations == unregistrations && inserts == reports + 1);
+    reject_neutral = 0;
+    probes = 0; tick(8, 0); tick(8, 0);
+    assert(registered && !session.output.ready);
+    tick(0, 0);
+    assert(!registered && registrations == unregistrations && inserts == reports + 1);
+    puts("PASS LDD delayed 80121102, unknown port, rejection, cancellation and cleanup");
+#endif
+    port_failures = 0;
 }
 
 int main(void) {
@@ -122,7 +194,7 @@ int main(void) {
     assert(save_profile(&driving_defaults, "BLES01807", 1));
     strcpy(title, "BLES01807");
     tick(2, 0); tick(2, 0);
-    assert(session.active && session.output.port >= 0);
+    assert(session.active && session.output.ready);
     tick(2, KB_RAWKEY_B);
     assert(last.button[3] == PAD_CTRL_CROSS);
     tick(2, KB_RAWKEY_W);
@@ -157,6 +229,7 @@ int main(void) {
     TitleList recent;
     assert(title_list(&recent) == 2 && !strcmp(recent.ids[0], title));
     log_event("KM session B fallback, mouse, idle OK");
+    port_tests();
 #ifndef __PPU__
     insert_error = 1; tick(4, 0); tick(4, 0); tick(4, KB_RAWKEY_SPACE);
     assert(session.disabled && !registered);

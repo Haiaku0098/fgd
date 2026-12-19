@@ -7,7 +7,7 @@ endif
 include $(PSL1GHT)/ppu_rules
 
 TARGET     := phase1_usb_tester
-VERSION    := 1.20
+VERSION    := 1.21
 TITLE      := PS3 K&M Mapper v$(VERSION)
 APPID      := KMUSB0001
 CONTENTID  := UP0001-$(APPID)_00-0000000000000000

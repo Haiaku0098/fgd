@@ -34,6 +34,7 @@ void session_stop(Session *s) {
 static void open_game(Session *s) {
     remember_title(s->title);
     int foot = load_profile(&s->profiles[0], s->title, 0);
+    s->dedicated = foot == 1;
     int car = load_profile(&s->profiles[1], s->title, 1);
     log_event("Session %s profile=%d car=%d", s->title, foot, car);
     s->input.kb_port = s->input.mouse_port = -1;
@@ -59,10 +60,15 @@ static void open_game(Session *s) {
     log_event("Input init pad=%08X kb=%08X mouse=%08X", (unsigned)pad, (unsigned)kb, (unsigned)mouse);
     virtual_init(&s->output);
     virtual_open(&s->output, pad);
-    if (s->output.failed) return;
+}
+
+static void announce_pad(Session *s) {
     char text[112];
-    snprintf(text, sizeof(text), "KM %s | Stik P%d | %s | F11 kendaraan", s->title,
-             s->output.port+1, foot == 1 ? "Profil game" : "Umum");
+    if (s->output.port < 0)
+        snprintf(text, sizeof(text), "KM %s | Port tak terbaca | Coba input", s->title);
+    else
+        snprintf(text, sizeof(text), "KM %s | Stik P%d | %s | F11 kendaraan", s->title,
+                 s->output.port+1, s->dedicated ? "Profil game" : "Umum");
     game_notice(text);
 }
 
@@ -193,7 +199,8 @@ int session_step(Session *s, uint32_t game_pid) {
         }
         open_game(s);
     }
-    if (!s->output.failed) {
+    if (virtual_ready(&s->output)) {
+        if (!s->ticks) announce_pad(s);
         keyboard(s);
         mouse(s);
         emit(s);

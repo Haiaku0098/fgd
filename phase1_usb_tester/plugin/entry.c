@@ -10,7 +10,7 @@
 #include "session.h"
 #include "diagnostics.h"
 
-SYS_MODULE_INFO(km_mapper, SYS_MODULE_ATTR_EXCLUSIVE_LOAD, 1, 20);
+SYS_MODULE_INFO(km_mapper, SYS_MODULE_ATTR_EXCLUSIVE_LOAD, 1, 21);
 SYS_MODULE_START(km_start);
 SYS_MODULE_STOP(km_stop);
 

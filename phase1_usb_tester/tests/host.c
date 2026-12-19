@@ -21,6 +21,7 @@ static gcmContextData context;
 static unsigned flips, waits, attempts;
 static uint32_t *pixels[2];
 static unsigned width, height;
+s64 sysGetSystemTime(void) { return 100000LL * flips; }
 
 static int scenario(const char *s) { return strcmp(getenv("CASE"), s) == 0; }
 
@@ -238,6 +239,8 @@ s32 ioPadLddRegisterController(void) {
 }
 s32 ioPadLddGetPortNo(s32 handle) {
     assert(registered && handle == 19);
+    if ((scenario("pad-delay") && flips <= 5) || scenario("pad-timeout") || scenario("pad-cancel"))
+        return (s32)PAD_ERROR_INVALID_PARAMETER;
     return scenario("pad-port") ? -4 : 2;
 }
 u32 ioPadLddDataInsert(s32 handle, padData *data) {
@@ -276,7 +279,8 @@ s32 ioPadGetData(u32 port, padData *data) {
 s32 ioPadLddUnregisterController(s32 handle) {
     assert(registered && handle == 19);
     assert(!report.button[2] && !report.button[3]);
-    for (int i = 4; i < 8; ++i) assert(report.button[i] == 128);
+    if (report.len)
+        for (int i = 4; i < 8; ++i) assert(report.button[i] == 128);
     registered = 0;
     return 0;
 }

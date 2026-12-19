@@ -175,6 +175,7 @@ static void live_status(const App *a, const Inputs *in) {
     else if (in->kb_init) label(48, 633, 18, RED, "Keyboard INIT ERROR   0x%08X", (unsigned)in->kb_init);
     else if (in->kb_port >= 0 && !in->kb_mode_ok) label(48, 633, 18, RED, "RAW / PACKET gagal. Sambungkan ulang keyboard.");
     else if (v->failed) label(48, 633, 18, RED, "LDD %s 0x%08X   F5 coba lagi", v->failed, v->error);
+    else if (v->initialized && !v->ready) label(48, 633, 18, GOLD, "Menunggu port stik virtual...   F5 batal");
     else if (v->read_error) label(48, 633, 18, RED, "LDD P%d   Gagal baca 0x%08X", v->port+1, v->read_error);
     else if (v->port >= 0)
         label(48, 633, 18, v->verified ? GREEN : GOLD, "Stik virtual P%d    %s", v->port+1,
@@ -188,7 +189,7 @@ static void live_status(const App *a, const Inputs *in) {
         memchr(a->profile.key, 0x3e, ACTIONS) || memchr(a->profile.key, 0x29, ACTIONS))
         label(776, 633, 17, GOLD, "Pintasan yang dipetakan perlu Ctrl + Alt");
     label(48, 667, 18, INK, "F1 / X  Edit      F4  USB      F5  %s stik      F9  Plugin game      F10  Profil      F11  Ganti mode      Esc  Keluar",
-          v->port >= 0 ? "Stop" : "Uji");
+          v->initialized ? "Stop" : "Uji");
 }
 
 static void controls(const App *a) {

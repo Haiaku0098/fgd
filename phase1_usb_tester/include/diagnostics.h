@@ -2,7 +2,7 @@
 #define KM_DIAGNOSTICS_H
 
 #ifndef KM_VERSION
-#define KM_VERSION "1.20"
+#define KM_VERSION "1.21"
 #endif
 
 /* Log startup milestones and error codes only. Never record keystrokes. */

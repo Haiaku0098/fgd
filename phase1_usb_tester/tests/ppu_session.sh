@@ -4,7 +4,7 @@ set -eu
 cd "$(dirname "$0")/.."
 mkdir -p build
 flags=()
-for fn in ioKbGetInfo ioKbInit ioKbEnd ioKbGetConfiguration ioKbSetCodeType ioKbSetReadMode ioKbRead ioMouseGetInfo ioMouseInit ioMouseEnd ioMouseGetData; do
+for fn in ioPadLddGetPortNo ioKbGetInfo ioKbInit ioKbEnd ioKbGetConfiguration ioKbSetCodeType ioKbSetReadMode ioKbRead ioMouseGetInfo ioMouseInit ioMouseEnd ioMouseGetData; do
     flags+=("-Wl,--wrap=$fn")
 done
 ppu-gcc -std=gnu99 -DKM_VSH -Iinclude -Iplugin -I"$PSL1GHT/ppu/include" -O2 -mhard-float \

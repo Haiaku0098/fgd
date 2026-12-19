@@ -124,6 +124,12 @@ for case, msg in (("pad-init", "LDD init"), ("pad-register", "LDD register"),
                   ("pad-port", "LDD port"), ("pad-insert", "LDD insert"),
                   ("pad-read", "Gagal baca"), ("pad-mismatch", "Tahan tombol")):
     script(case, "00 3e e1 00", msg, "state 3 X1", reject=["Input terbaca", "readback OK"])
+script("pad-delay", "3e e1 e1 e1 e1 e1 00", "Menunggu port", "LDD port=2 attempts=6",
+       "send 6 00/40", "LDD non-neutral readback OK", reject=["send 2 ", "LDD port failed"])
+script("pad-timeout", "3e " + "e1 " * 22, "LDD port failed 0x80121102", "LDD unregister=0x00000000",
+       reject=["send ", "Input terbaca"])
+script("pad-cancel", "3e 00 3e 00", "Menunggu port", "LDD unregister=0x00000000",
+       reject=["send ", "Input terbaca", "LDD port failed"])
 script("gta-foot", "3e 00 e1 2c 09 15 14 2b e0 1a 0d",
        "send 3 00/40", "send 4 00/80", "send 5 00/10", "send 6 00/20",
        "send 7 00/08", "send 8 00/04", "send 9 02/00", "send 10 00/00 R128,128 L128,0", at=2)

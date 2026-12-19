@@ -247,6 +247,6 @@ int app_frame(App *a, const Inputs *in, int paused) {
     memcpy(a->previous, in->keys, sizeof(a->previous));
     a->previous_buttons = in->buttons;
     a->previous_pad = in->pad_buttons;
-    virtual_send(&a->output, &a->pad);
+    if (virtual_ready(&a->output)) virtual_send(&a->output, &a->pad);
     return quit;
 }

@@ -1,6 +1,7 @@
 #include "virtual_pad.h"
 #include "diagnostics.h"
 #include <io/pad.h>
+#include <lv2/systime.h>
 #include <string.h>
 
 void virtual_init(VirtualPad *v) {
@@ -37,9 +38,12 @@ void virtual_close(VirtualPad *v) {
         Pad empty;
         neutral_pad(&empty);
         padData release = packet(&empty);
-        unsigned send = ioPadLddDataInsert(v->handle, &release);
+        if (v->ready) {
+            unsigned send = ioPadLddDataInsert(v->handle, &release);
+            log_event("LDD release=0x%08X", send);
+        }
         int rc = ioPadLddUnregisterController(v->handle);
-        log_event("LDD release=0x%08X unregister=0x%08X", send, (unsigned)rc);
+        log_event("LDD unregister=0x%08X", (unsigned)rc);
     }
     virtual_init(v);
 }
@@ -59,16 +63,56 @@ void virtual_open(VirtualPad *v, int init_error) {
     v->initialized = 1;
     v->handle = ioPadLddRegisterController();
     if (v->handle < 0) { failed(v, "register", v->handle); return; }
-    v->port = ioPadLddGetPortNo(v->handle);
-    if (v->port < 0 || v->port >= MAX_PORT_NUM) {
-        failed(v, "port", v->port);
-        return;
+    log_event("LDD registered handle=%d", v->handle);
+}
+
+/* GetPortNo can fail just after registration. Keep one handle and poll
+   from the existing loop so quitting or changing title still cancels it. */
+int virtual_ready(VirtualPad *v) {
+    if (!v->initialized || v->ready) return v->ready;
+    int64_t now = sysGetSystemTime();
+    if (v->probes && now < v->next_probe) return 0;
+    int port = ioPadLddGetPortNo(v->handle);
+    ++v->probes;
+    if (port >= 0 && port < MAX_PORT_NUM) {
+        v->port = port;
+        v->ready = 1;
+        log_event("LDD port=%d attempts=%u", port, v->probes);
+        return 1;
     }
-    log_event("LDD port=%d", v->port);
+    unsigned rc = (unsigned)port;
+    /* INVALID_PARAMETER, NO_DEVICE, PAD_EBUSY and CELL_EBUSY. */
+    if (rc == PAD_ERROR_INVALID_PARAMETER || rc == 0x80121107u ||
+        rc == 0x8012110au || rc == 0x8001000au) {
+        if (v->probes == 1 || v->probes == 6 || v->probes == 21)
+            log_event("LDD port attempt=%u rc=0x%08X", v->probes, rc);
+        if (v->probes < 21) {
+            v->next_probe = now + 100000;
+            return 0;
+        }
+#ifdef KM_VSH
+        /* VSH sends by handle and never reads a game's port. If only the
+           port lookup fails, require an accepted neutral report before
+           allowing output. Do not guess P1 or any physical port. */
+        if (rc == PAD_ERROR_INVALID_PARAMETER) {
+            Pad empty;
+            neutral_pad(&empty);
+            padData probe = packet(&empty);
+            unsigned result = ioPadLddDataInsert(v->handle, &probe);
+            log_event("LDD neutral probe=0x%08X", result);
+            if (!result) {
+                v->ready = 1;
+                return 1;
+            }
+        }
+#endif
+    }
+    failed(v, "port", rc);
+    return 0;
 }
 
 void virtual_send(VirtualPad *v, const Pad *pad) {
-    if (v->port < 0) return;
+    if (!v->ready) return;
     padData sent = packet(pad);
     unsigned rc = ioPadLddDataInsert(v->handle, &sent);
     if (rc) { failed(v, "insert", rc); return; }

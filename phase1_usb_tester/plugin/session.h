@@ -11,7 +11,7 @@ typedef struct {
     VirtualPad output;
     KbConfig previous;
     int own_kb, own_mouse, own_pad;
-    int active, disabled, attempts, paused, driving, release, lock;
+    int active, disabled, attempts, paused, driving, release, lock, dedicated;
     int kb_intercept, mouse_intercept, kb_read_error;
     int saw_report, saw_action, ticks;
 } Session;
