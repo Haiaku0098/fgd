@@ -33,7 +33,7 @@ FILE *__wrap_fopen(const char *path, const char *mode) {
     if (!strncmp(path, prefix, strlen(prefix)) && strstr(path, ".bin")) {
         const char *leaf = path+strlen(KM_DIR);
         assert(!strchr(leaf, '/') && strstr(leaf, ".bin"));
-        if (scenario("no-save") && mode[0]=='w') return NULL;
+        if ((scenario("no-save") || scenario("wm-storage")) && mode[0]=='w') return NULL;
         return __real_fopen(leaf, mode);
     }
     if (scenario("no-log") || strcmp(path, "/dev_hdd0/tmp/km_phase1.log")) return NULL;
@@ -310,7 +310,10 @@ int test_local_webman(const char *path, char *out, unsigned capacity) {
         }
         if (scenario("wm-already")) loaded = 1;
     } else {
-        assert(!loaded && scenario("wm-ok"));
+        assert(!loaded && (scenario("wm-ok") || scenario("wm-test")));
+        uint8_t mode;
+        assert(km_read(KM_TEST_FILE, &mode, 1) == 1);
+        assert(mode == (scenario("wm-test") ? KM_TEST_ARMED : 0));
         assert(!strcmp(path, "/vshplugin.ps3mapi?load_slot=4&prx=" KM_DIR "km_mapper.sprx"));
         loaded = 1;
         puts("webMAN load request");

@@ -14,7 +14,9 @@ typedef struct {
     int active, disabled, attempts, paused, driving, release, lock, dedicated;
     int kb_intercept, mouse_intercept, kb_read_error;
     int saw_report, saw_action, ticks;
-    int kb_notice, kb_wait, config_wait;
+    int kb_notice, kb_wait, config_wait, kb_device;
+    int test, phase;
+    int64_t start_us;
     int retry_ticks, retried, port_poll;
 } Session;
 

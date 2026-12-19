@@ -2,6 +2,7 @@
 #include "diagnostics.h"
 #include <io/pad.h>
 #include <io/mouse.h>
+#include <lv2/systime.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -37,7 +38,14 @@ static void open_game(Session *s) {
     s->dedicated = foot == 1;
     int car = load_profile(&s->profiles[1], s->title, 1);
     log_event("Session %s profile=%d car=%d", s->title, foot, car);
-    s->input.kb_port = s->input.mouse_port = -1;
+    s->input.kb_port = s->input.mouse_port = s->kb_device = -1;
+    /* Consume the opt-in on the next game even if it isn't the tester. */
+    uint8_t armed = 0, clear = 0;
+    if (km_read(KM_TEST_FILE, &armed, 1) == 1 && armed == KM_TEST_ARMED) {
+        if (km_write(KM_TEST_FILE, &clear, 1) && !strcmp(s->title, KM_TEST_ID))
+            s->test = 1;
+        log_event("Gamepad Test requested, eligible=%d", s->test);
+    }
     s->active = 1;
     s->release = 1;
     padInfo2 p = {0};
@@ -64,7 +72,7 @@ static void open_game(Session *s) {
 
 static void announce_pad(Session *s) {
     char text[112];
-    if (!strcmp(s->title, "GMPADTEST") && s->output.port > 0)
+    if (!strcmp(s->title, KM_TEST_ID) && s->output.port > 0)
         snprintf(text, sizeof(text), "KM v" KM_VERSION " | Stik P%d | Kosongkan P1 lalu buka ulang Gamepad Test", s->output.port+1);
     else if (s->output.port < 0)
         snprintf(text, sizeof(text), "KM v" KM_VERSION " %s | Port tak terbaca | Coba input", s->title);
@@ -84,8 +92,10 @@ static void keyboard(Session *s) {
     KbInfo info = {0};
     int rc = ioKbGetInfo(&info);
     int intercepted = !rc && (info.info & 1);
-    if (!s->ticks || s->ticks == 500)
-        log_event("Keyboard status=%08X devices=%u flags=%08X", (unsigned)rc, info.connected, info.info);
+    int device = rc ? -1 : first_port(info.status);
+    if (!s->ticks || s->ticks == 500 || s->kb_device != device || intercepted != s->kb_intercept)
+        log_event("Keyboard status=%08X devices=%u flags=%08X port=%d", (unsigned)rc, info.connected, info.info, device);
+    s->kb_device = device;
     if (intercepted != s->kb_intercept)
         log_event("Keyboard intercepted=%d", intercepted);
     s->kb_intercept = intercepted;
@@ -93,10 +103,12 @@ static void keyboard(Session *s) {
         /* Respect system focus. Do not read keys until access returns. */
         if (s->kb_wait < 500 && ++s->kb_wait == 500) {
             s->kb_notice = 1;
-            game_notice("KM | Keyboard dipakai sistem | Tutup menu PS, lepas tombol");
+            if (!s->test) game_notice(device < 0 ?
+                "KM | K0 | Port keyboard tidak terlihat di VSH" :
+                "KM | K1 | Keyboard terhubung, akses VSH ditunda");
         }
     } else s->kb_wait = 0;
-    int port = rc || intercepted ? -1 : first_port(info.status);
+    int port = intercepted ? -1 : device;
     if (port != in->kb_port || (port >= 0 && !in->kb_mode_ok && !s->config_wait)) {
         restore_keyboard(s);
         s->config_wait = 0;
@@ -121,9 +133,10 @@ static void keyboard(Session *s) {
         if (s->config_wait > 0) --s->config_wait;
         return;
     }
+    unsigned packets = in->kb_packets;
     int failed = !keyboard_report(in, port);
     if (failed) s->release = 1;
-    if (!failed && s->kb_notice) {
+    if (!failed && s->kb_notice && (packets != in->kb_packets || in->modifiers)) {
         game_notice("KM | Keyboard siap lagi | Lepas semua tombol");
         s->kb_notice = 0;
     }
@@ -140,6 +153,8 @@ static void mouse(Session *s) {
     mouseInfo info = {0};
     int rc = ioMouseGetInfo(&info);
     s->mouse_intercept = !rc && (info.info & 1) && first_port(info.status) >= 0;
+    if (!s->ticks || s->ticks == 500)
+        log_event("Mouse status=%08X devices=%u flags=%08X", (unsigned)rc, info.connected, info.info);
     int port = rc || s->mouse_intercept ? -1 : first_port(info.status);
     in->dx = in->dy = 0;
     if (in->mouse_port != port) {
@@ -155,6 +170,52 @@ static void mouse(Session *s) {
         in->dx = data.x_axis;
         in->dy = data.y_axis;
     }
+}
+
+/* A one-time output check requested explicitly from F9. Never use keyboard
+   data here. Watch the right stick in Gamepad Test to confirm delivery.
+   The API returning success alone does not prove the tester received it. */
+static int tester_step(Session *s) {
+    if (!s->test) return 0;
+    if (s->output.port != 0 || strcmp(s->title, KM_TEST_ID)) {
+        log_event("Test cancelled: requires GMPADTEST P1");
+        s->test = 0;
+        s->release = 1;
+        return 0;
+    }
+    int64_t elapsed = sysGetSystemTime() - s->start_us;
+    int phase = elapsed < 3000000 ? 0 : elapsed < 4800000 ? 1 :
+                elapsed < 5400000 ? 2 : elapsed < 7200000 ? 3 : 4;
+    if (phase && phase != s->phase) {
+        TitleId current = {0};
+        if (phase != s->phase + 1 || !game_title(current) || strcmp(current, KM_TEST_ID) ||
+            ioPadLddGetPortNo(s->output.handle) != 0) {
+            log_event("Test cancelled: title, port or timing changed");
+            s->test = 0;
+            s->release = 1;
+            return 0;
+        }
+        s->phase = phase;
+        if (phase == 1) game_notice("KM | Lihat analog kanan | Kanan lalu kiri");
+    }
+    Pad pad;
+    neutral_pad(&pad);
+    if (phase == 1) pad.rx = 240;
+    if (phase == 3) pad.rx = 16;
+    virtual_send(&s->output, &pad);
+    s->release = 1;
+    if (phase == 4 && !s->output.failed) {
+        s->test = 0;
+        const char *status = s->kb_device < 0 ? "K0 | Port keyboard tidak terlihat" :
+            s->kb_intercept ? "K1 | Keyboard ada, akses VSH ditunda" :
+            !s->input.kb_mode_ok || s->kb_read_error ? "K2 | Gagal membaca keyboard" :
+            "K3 | Coba tekan dan lepas W";
+        char message[112];
+        snprintf(message, sizeof(message), "KM | Uji analog selesai | %s", status);
+        game_notice(message);
+        log_event("Test analog reports accepted | %s", status);
+    }
+    return 1;
 }
 
 static void emit(Session *s) {
@@ -190,6 +251,7 @@ static void emit(Session *s) {
          pad.lx != 128 || pad.ly != 128)) {
         s->saw_action = 1;
         log_event("First mapped report accepted by LDD");
+        if (!strcmp(s->title, KM_TEST_ID)) game_notice("KM | K4 | Input mapping diterima stik virtual");
     }
 }
 
@@ -224,7 +286,10 @@ int session_step(Session *s, uint32_t game_pid) {
         virtual_open(&s->output, 0);
     }
     if (virtual_ready(&s->output)) {
-        if (!s->ticks) announce_pad(s);
+        if (!s->ticks) {
+            announce_pad(s);
+            if (s->test) s->start_us = sysGetSystemTime();
+        }
         /* Observe reassignment through the normal PS menu, without reading
            controller reports intended for the game or claiming a port. */
         if (++s->port_poll == 100) {
@@ -239,9 +304,9 @@ int session_step(Session *s, uint32_t game_pid) {
         }
         keyboard(s);
         mouse(s);
-        emit(s);
+        if (!tester_step(s)) emit(s);
         if (s->ticks < 501) ++s->ticks;
-        if (s->ticks == 500 && !s->saw_action && !s->kb_intercept) {
+        if (!s->test && s->ticks == 500 && !s->saw_action && !s->kb_intercept) {
             if (s->input.kb_port < 0 && s->input.mouse_port < 0)
                 game_notice("KM | Input USB belum terdeteksi");
             else if (s->input.kb_port >= 0 && !s->input.kb_mode_ok)

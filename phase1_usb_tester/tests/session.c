@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <io/pad.h>
+#include <lv2/systime.h>
 #include <io/mouse.h>
 #include "session.h"
 #include "diagnostics.h"
@@ -51,7 +52,7 @@ int game_title(TitleId id) { strcpy(id, title); return !!*id; }
 static int port_failures, probes, unknown_notice, kb_blocked, kb_restored, p1_notice, p2_hint;
 void game_notice(const char *msg) {
     if (strstr(msg, "Port tak terbaca")) ++unknown_notice;
-    if (strstr(msg, "Keyboard dipakai")) ++kb_blocked;
+    if (strstr(msg, "K1 |")) ++kb_blocked;
     if (strstr(msg, "Keyboard siap lagi")) ++kb_restored;
     if (strstr(msg, "Stik P1")) ++p1_notice;
     if (strstr(msg, "Kosongkan P1")) ++p2_hint;
@@ -59,8 +60,10 @@ void game_notice(const char *msg) {
 }
 static int delay_port(void) { return ++probes <= port_failures; }
 #ifdef __PPU__
+static int simulate_player_one;
 s32 __real_ioPadLddGetPortNo(s32 h);
 s32 __wrap_ioPadLddGetPortNo(s32 h) {
+    if (simulate_player_one) return 0;
     return delay_port() ? (s32)PAD_ERROR_INVALID_PARAMETER : __real_ioPadLddGetPortNo(h);
 }
 #endif
@@ -202,6 +205,62 @@ static void port_tests(void) {
     port_failures = 0;
 }
 
+static void test_analog(void) {
+    /* Only the port assignment is simulated. Read from the actual LDD
+       port on RPCS3, where the keyboard usually occupies P1. */
+#ifdef __PPU__
+    simulate_player_one = 1;
+#else
+    assigned = 0;
+#endif
+    uint8_t armed = KM_TEST_ARMED, mode = 0;
+    assert(km_write(KM_TEST_FILE, &armed, 1));
+    strcpy(title, "ABCD12345");
+    tick(20, 0); tick(20, 0);
+    assert(!session.test && km_read(KM_TEST_FILE, &mode, 1) == 1 && !mode);
+    tick(0, 0);
+    strcpy(title, KM_TEST_ID);
+    assert(km_write(KM_TEST_FILE, &armed, 1));
+    int prior = reads;
+    intercepted = 1;
+    tick(21, 0); tick(21, 0);
+    assert(session.test && session.output.port == 0 && last.button[4] == 128);
+    const int times[] = { 3100, 5000, 5600, 7400 };
+    const int positions[] = { 240, 128, 16, 128 };
+    for (int i=0; i<4; ++i) {
+        session.start_us = sysGetSystemTime() - times[i]*1000;
+        tick(21, KB_RAWKEY_HOME);
+        assert(!last.button[0] && !last.button[2] && !last.button[3]);
+        assert(last.button[4] == positions[i] && last.button[5] == 128);
+        assert(last.button[6] == 128 && last.button[7] == 128);
+    }
+    assert(!session.test && !session.saw_action && reads == prior);
+    intercepted = 0; tick(21, 0); tick(21, KB_RAWKEY_W);
+    assert(last.button[7] == 0 && session.saw_action);
+    tick(0, 0); tick(22, 0); tick(22, 0);
+    assert(!session.test);
+    tick(0, 0);
+    log_event("KM tester-only RX 240/128/16/128, input recovery, one-shot OK");
+#ifdef __PPU__
+    simulate_player_one = 0;
+#else
+    assigned = 1;
+    assert(km_write(KM_TEST_FILE, &armed, 1));
+    tick(23, 0); tick(23, 0);
+    assert(!session.test && last.button[4] == 128);
+    tick(0, 0);
+    assigned = 0;
+    assert(km_write(KM_TEST_FILE, &armed, 1));
+    tick(24, 0); tick(24, 0);
+    session.start_us = sysGetSystemTime() - 3100000;
+    strcpy(title, "ABCD12345");
+    tick(24, 0);
+    assert(!session.test && last.button[4] == 128);
+    tick(0, 0);
+    puts("PASS test restricted to GMPADTEST/P1, auto-clear, RX, focus and cancellation");
+#endif
+}
+
 int main(void) {
     log_event("KM session test started");
     strcpy(title, "KMUSB0001");
@@ -286,6 +345,10 @@ int main(void) {
     assert(load_profile(&read, "BLES01807", 0) == 1 && read.gain == 8);
     puts("PASS VSH session transitions, profiles, restore, unplug, LDD errors and generation wrap");
 #endif
+#ifndef __PPU__
+    insert_error = 0;
+#endif
+    test_analog();
     log_event("KM session test done");
     return 0;
 }

@@ -181,9 +181,14 @@ int app_frame(App *a, const Inputs *in, int paused) {
             a->screen = LIVE;
             a->wait_release = 1;
             a->notice = NULL;
+        } else if (!a->notice && (HIT(F6) || PAD(PAD_CTRL_SQUARE << 8))) {
+            a->test_once ^= 1;
         } else if (ACCEPT && !a->notice) {
             virtual_close(&a->output);
-            a->notice = launch_game_mapper();
+            uint8_t mode = a->test_once ? KM_TEST_ARMED : 0;
+            if (!km_write(KM_TEST_FILE, &mode, sizeof(mode)))
+                a->notice = "Mode plugin gagal disimpan. Cek ruang penyimpanan.";
+            else a->notice = launch_game_mapper();
         }
     } else if (a->screen == PROFILES || a->screen == TYPE_ID) {
         game_picker(a, in);
@@ -225,6 +230,7 @@ int app_frame(App *a, const Inputs *in, int paused) {
     } else if (shortcut(a, in, KB_RAWKEY_F9) || PAD(PAD_CTRL_TRIANGLE << 8)) {
         if (can_switch(a)) {
             a->notice = NULL;
+            a->test_once = 0;
             a->screen = LAUNCH;
         }
     } else if (shortcut(a, in, KB_RAWKEY_F2) && memcmp(&a->profile, &a->saved, sizeof(Profile))) {
