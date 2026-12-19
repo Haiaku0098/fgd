@@ -270,14 +270,19 @@ static void launch_screen(const App *a) {
     label(76, 266, 20, BLUE, "Jika game hanya membaca P1");
     label(76, 304, 19, INK, "Sebelum membuka game, pindahkan stik fisik ke P2 dari XMB agar P1 kosong.");
     label(76, 338, 18, MUTED, "Settings  >  Accessory Settings  >  Reassign Controllers");
-    label(76, 390, 20, a->test_once ? GOLD : BLUE, "F6 / Kotak    Uji Gamepad Test sekali    %s",
+    label(76, 381, 20, a->test_once ? GOLD : BLUE, "F6 / Kotak    Uji analog    %s",
           a->test_once ? "AKTIF" : "NONAKTIF");
-    label(76, 429, 19, INK, "%s", a->test_once ?
-          "Khusus GMPADTEST di P1. Analog kanan akan bergerak ke kanan, ke kiri, lalu kembali ke tengah." :
-          "Tekan F6 sebelum Enter untuk menguji stik virtual tanpa keyboard di Gamepad Test.");
-    label(76, 464, 18, MUTED, "Setelah notifikasi siap, tekan Esc dua kali. Buka aplikasi yang akan diuji.");
+    label(618, 381, 20, a->usb_once ? GOLD : BLUE, "F7    Keyboard USB    %s",
+          a->usb_once ? "AKTIF" : "NONAKTIF");
+    label(76, 424, 19, INK, "%s", a->usb_once ?
+          "Khusus game berikutnya. Coba baca keyboard saat K1. Mouse dinonaktifkan." :
+          a->test_once ? "Khusus Gamepad Test di P1. Analog kanan bergerak ke kanan, ke kiri, lalu ke tengah." :
+          "Pilih F7 jika muncul K1 saat bermain. Tekan Enter tanpa F6 atau F7 untuk mode biasa.");
+    label(76, 460, 18, MUTED, "Setelah notifikasi siap, tekan Esc dua kali. Buka aplikasi yang akan diuji.");
     panel(72, 515, 1136, 67, 6, GLOW, GLOW);
-    label(95, 537, 20, a->notice ? GOLD : INK, "%s", a->notice ? a->notice : a->test_once ? "Enter / X    Aktifkan plugin dan uji analog" : "Enter / X    Aktifkan plugin");
+    label(95, 537, 20, a->notice ? GOLD : INK, "%s", a->notice ? a->notice :
+          a->usb_once ? "Enter / X    Coba keyboard USB untuk satu game" :
+          a->test_once ? "Enter / X    Aktifkan plugin dan uji analog" : "Enter / X    Aktifkan plugin");
     label(48, 644, 19, INK, "Esc / O    Kembali");
 }
 

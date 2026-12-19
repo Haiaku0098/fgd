@@ -62,7 +62,8 @@ static void release_keys(Inputs *in) {
 
 int keyboard_report(Inputs *in, int port) {
     KbData data = {0};
-    if (ioKbRead(port, &data) || data.nb_keycode < 0 || data.nb_keycode > MAX_KEYCODES) {
+    in->kb_result = ioKbRead(port, &data);
+    if (in->kb_result || data.nb_keycode < 0 || data.nb_keycode > MAX_KEYCODES) {
         release_keys(in);
         return 0;
     }

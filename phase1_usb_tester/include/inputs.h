@@ -8,7 +8,7 @@ typedef struct {
     uint16_t pad_buttons;
     uint8_t connected_pads, virtual_pads, ports_valid;
     int kb_port, mouse_port;
-    int kb_mode_ok, esc_armed;
+    int kb_mode_ok, esc_armed, kb_result;
     char last_key[64];
     uint8_t modifiers, buttons;
     uint8_t keys[256];

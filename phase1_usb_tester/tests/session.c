@@ -25,6 +25,8 @@ s64 sysGetSystemTime(void) { return clock_us; }
 #endif
 static int old_mode = KB_RMODE_INPUTCHAR, old_type = KB_CODETYPE_ASCII;
 static int key, mods, dx, buttons;
+static int menu, empty_packet, read_error, status_code;
+int game_overlay(void) { return menu; }
 static padData last;
 static struct { char path[96]; unsigned size; unsigned char bytes[96]; } disk[24];
 
@@ -51,6 +53,8 @@ int km_write(const char *path, const void *buf, unsigned size) {
 int game_title(TitleId id) { strcpy(id, title); return !!*id; }
 static int port_failures, probes, unknown_notice, kb_blocked, kb_restored, p1_notice, p2_hint;
 void game_notice(const char *msg) {
+    const char *code = strstr(msg, "| K");
+    if (code && code[3] >= '0' && code[3] <= '9') status_code = code[3]-'0';
     if (strstr(msg, "Port tak terbaca")) ++unknown_notice;
     if (strstr(msg, "K1 |")) ++kb_blocked;
     if (strstr(msg, "Keyboard siap lagi")) ++kb_restored;
@@ -113,9 +117,10 @@ s32 MOCK(ioKbSetCodeType)(u32 p, KbCodeType t) { old_type = t; return 0; }
 s32 MOCK(ioKbSetReadMode)(u32 p, KbRmode m) { old_mode = m; return 0; }
 s32 MOCK(ioKbRead)(u32 p, KbData *d) {
     ++reads;
-    assert(!intercepted && present && old_mode == KB_RMODE_PACKET && old_type == KB_CODETYPE_RAW);
+    assert(!menu && (!intercepted || session.usb_once) && present && old_mode == KB_RMODE_PACKET && old_type == KB_CODETYPE_RAW);
+    if (read_error) return -3;
     d->keycode[0] = key;
-    d->nb_keycode = 1;
+    d->nb_keycode = empty_packet ? 0 : 1;
     d->mkey._KbMkeyU.mkeys = mods;
     return 0;
 }
@@ -261,6 +266,80 @@ static void test_analog(void) {
 #endif
 }
 
+static void start_usb(int pid) {
+    uint8_t mode = KM_USB_ARMED;
+    assert(km_write(KM_TEST_FILE, &mode, 1));
+    status_code = -1;
+    tick(pid, 0); tick(pid, 0);
+    assert(session.usb_once && !session.test && session.output.ready);
+    assert(km_read(KM_TEST_FILE, &mode, 1) == 1 && !mode);
+    session.usb_start = sysGetSystemTime() - 12500000;
+}
+
+static void test_usb(void) {
+    strcpy(title, KM_TEST_ID);
+    intercepted = 1;
+    empty_packet = 1;
+    start_usb(30);
+    tick(30, KB_RAWKEY_W);
+    assert(status_code == 5 && !session.saw_action && last.button[7] == 128);
+    assert(session.usb_reads == 2 && !session.usb_packets);
+    empty_packet = 0;
+    tick(30, KB_RAWKEY_W);
+    assert(status_code == 4 && session.saw_action && last.button[7] == 0);
+    empty_packet = 1;
+    tick(30, KB_RAWKEY_W);
+    assert(last.button[7] == 128);
+    empty_packet = 0;
+    tick(30, KB_RAWKEY_W);
+    assert(last.button[7] == 0);
+    int before = reads;
+    menu = 1;
+    tick(30, KB_RAWKEY_W);
+    assert(last.button[7] == 128 && reads == before && old_type == KB_CODETYPE_ASCII);
+    menu = 0;
+    tick(30, KB_RAWKEY_W);
+    assert(last.button[7] == 128);
+    tick(30, 0); tick(30, KB_RAWKEY_W);
+    assert(last.button[7] == 0);
+    present = 0; tick(30, KB_RAWKEY_W);
+    assert(last.button[7] == 128);
+    present = 1; tick(30, 0);
+    tick(30, KB_RAWKEY_F11); tick(30, KB_RAWKEY_W);
+    assert(session.driving && last.button[3] == PAD_CTRL_R2);
+    tick(0, 0);
+    before = reads;
+    tick(31, 0); tick(31, 0); tick(31, KB_RAWKEY_W);
+    assert(!session.usb_once && reads == before && last.button[7] == 128);
+    tick(0, 0);
+    read_error = 1;
+    start_usb(32);
+    tick(32, KB_RAWKEY_W);
+    assert(status_code == 2 && session.usb_errors == 2 && last.button[7] == 128);
+    read_error = 0;
+    tick(0, 0);
+    menu = 1;
+    start_usb(33);
+    tick(33, KB_RAWKEY_W);
+    assert(status_code == 7 && !session.usb_reads);
+    menu = 0;
+    tick(0, 0);
+    start_usb(34);
+    tick(34, 0);
+    assert(status_code == 6 && !session.saw_action);
+    tick(0, 0);
+    strcpy(title, "BLES01807");
+    start_usb(35);
+    tick(35, KB_RAWKEY_B);
+    assert(last.button[3] == PAD_CTRL_CROSS && status_code == 4);
+    tick(0, 0);
+    intercepted = 0;
+    log_event("KM F7 filtered, mapped, neutral, menu, disconnect, one-shot, profile OK");
+#ifndef __PPU__
+    puts("PASS F7 empty and valid packets, USB errors, menu pause, reconnect and profile");
+#endif
+}
+
 int main(void) {
     log_event("KM session test started");
     strcpy(title, "KMUSB0001");
@@ -349,6 +428,7 @@ int main(void) {
     insert_error = 0;
 #endif
     test_analog();
+    test_usb();
     log_event("KM session test done");
     return 0;
 }

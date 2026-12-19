@@ -57,6 +57,12 @@ void log_event(const char *format, ...) {
 
 void game_notice(const char *message) { vshNotify(message); }
 
+/* These views may take text input or own the in-game menu. */
+int game_overlay(void) {
+    return paf_view_find("xmb_plugin") || paf_view_find("osk_plugin") ||
+           paf_view_find("oskconf_plugin") || paf_view_find("msgdialog_plugin");
+}
+
 int game_title(TitleId title) {
     /* game_plugin interface 1, gameInfo (Mysis game_plugin.h, entry 8).
        Convert its 32-bit function descriptor to PSL1GHT's ELFv1 form. */

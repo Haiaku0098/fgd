@@ -16,12 +16,15 @@ typedef struct {
     int saw_report, saw_action, ticks;
     int kb_notice, kb_wait, config_wait, kb_device;
     int test, phase;
+    int usb_once, overlay, usb_ready, usb_reads, usb_packets, usb_errors;
+    int64_t usb_start;
     int64_t start_us;
     int retry_ticks, retried, port_poll;
 } Session;
 
 void game_notice(const char *message);
 int game_title(TitleId title);
+int game_overlay(void);
 int session_step(Session *s, uint32_t game_pid);
 void session_stop(Session *s);
 

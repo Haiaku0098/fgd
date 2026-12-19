@@ -183,9 +183,13 @@ int app_frame(App *a, const Inputs *in, int paused) {
             a->notice = NULL;
         } else if (!a->notice && (HIT(F6) || PAD(PAD_CTRL_SQUARE << 8))) {
             a->test_once ^= 1;
+            a->usb_once = 0;
+        } else if (!a->notice && HIT(F7)) {
+            a->usb_once ^= 1;
+            a->test_once = 0;
         } else if (ACCEPT && !a->notice) {
             virtual_close(&a->output);
-            uint8_t mode = a->test_once ? KM_TEST_ARMED : 0;
+            uint8_t mode = a->test_once ? KM_TEST_ARMED : a->usb_once ? KM_USB_ARMED : 0;
             if (!km_write(KM_TEST_FILE, &mode, sizeof(mode)))
                 a->notice = "Mode plugin gagal disimpan. Cek ruang penyimpanan.";
             else a->notice = launch_game_mapper();
@@ -230,7 +234,7 @@ int app_frame(App *a, const Inputs *in, int paused) {
     } else if (shortcut(a, in, KB_RAWKEY_F9) || PAD(PAD_CTRL_TRIANGLE << 8)) {
         if (can_switch(a)) {
             a->notice = NULL;
-            a->test_once = 0;
+            a->usb_once = a->test_once = 0;
             a->screen = LAUNCH;
         }
     } else if (shortcut(a, in, KB_RAWKEY_F2) && memcmp(&a->profile, &a->saved, sizeof(Profile))) {

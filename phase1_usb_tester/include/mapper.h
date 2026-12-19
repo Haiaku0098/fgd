@@ -36,6 +36,7 @@ const char *key_name(unsigned key, char text[8]);
 #define KM_TEST_ID "GMPADTEST"
 #define KM_TEST_FILE KM_DIR "km_test.bin"
 #define KM_TEST_ARMED 0x23
+#define KM_USB_ARMED 0x24
 typedef char TitleId[10];
 typedef struct { TitleId ids[KM_HISTORY]; } TitleList;
 int title_valid(const char *id);

@@ -13,7 +13,7 @@ typedef struct {
     Profile profile, saved;
     TitleId title, typed;
     TitleList games;
-    int game_count, game_row, driving, dedicated, test_once;
+    int game_count, game_row, driving, dedicated, test_once, usb_once;
     int category, selected, wait_release, swapped;
     const char *notice;
     uint8_t previous[256], previous_buttons;
