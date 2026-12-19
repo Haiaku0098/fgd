@@ -1,0 +1,223 @@
+#include "app.h"
+#include "diagnostics.h"
+#include "paint.h"
+#include <stdio.h>
+#include <string.h>
+
+#define ROWS 12
+#define GLOW 0xFF0F394E
+#define LINE 0xFF23384F
+
+static const char *const categories[] = {"Semua", "Analog", "D-pad", "Tombol"};
+static const char *const clicks[] = {"-", "Klik kiri", "Klik kanan", "Klik tengah",
+                                     "Mouse 4", "Mouse 5", "Mouse 6", "Mouse 7", "Mouse 8"};
+static const char *const targets[] = {"Analog kanan", "Analog kiri", "Nonaktif"};
+
+static int changed(const App *a) {
+    return memcmp(&a->profile, &a->saved, sizeof(a->saved)) != 0;
+}
+
+static void device(int x, const char *name, int error, int port) {
+    uint32_t c = error ? RED : port >= 0 ? GREEN : MUTED;
+    disc(x, 45, 5, c, c);
+    if (error) label(x+14, 36, 17, RED, "%s gagal", name);
+    else if (port < 0) label(x+14, 36, 17, MUTED, "%s --", name);
+    else label(x+14, 36, 17, INK, "%s %d", name, port+1);
+}
+
+static void header(const VideoContext *v, const App *a, const Inputs *in) {
+    rect(0, 0, 1280, 720, BG);
+    for (int x = 0; x < 1280; x += 36) rect(x, 75, 1, 554, 0xFF101F30);
+    for (int y = 75; y < 629; y += 36) rect(0, y, 1280, 1, 0xFF101F30);
+    panel(0, 0, 1280, 74, 0, 0xFF102032, BG);
+    rect(42, 32, 5, 26, BLUE);
+    label(59, 30, 27, BLUE, "PS3 K&M MAPPER");
+    label(307, 36, 17, MUTED, "v" KM_VERSION);
+    label(375, 36, 17, MUTED, "%u x %u", v->width, v->height);
+    rect(44, 73, 1192, 1, EDGE);
+    rect(44, 73, 182, 2, BLUE);
+    if (!a) {
+        label(54, 108, 21, BLUE, "Menyiapkan perangkat USB...");
+        return;
+    }
+    label(579, 36, 17, changed(a) ? GOLD : MUTED, "%s",
+          changed(a) ? "Belum disimpan" : "Profil aktif");
+    device(762, "Keyboard", in->kb_init, in->kb_port);
+    device(923, "Mouse", in->mouse_init, in->mouse_port);
+    device(1063, "Stik fisik", in->pad_init, in->pad_port);
+}
+
+static void frame(int x, int y, int w, int h) {
+    panel(x, y, w, h, 12, EDGE, EDGE);
+    panel(x+2, y+2, w-4, h-4, 10, PANEL, 0xFF0C1726);
+    panel(x+2, y+2, w-4, 47, 10, HEAD, HEAD);
+    rect(x+2, y+30, w-4, 19, HEAD);
+    rect(x+2, y+48, w-4, 1, EDGE);
+}
+
+static void overview(const App *a) {
+    frame(44, 92, 542, 521);
+    label(65, 106, 20, INK, "DUALSHOCK 3");
+    uint32_t color = a->screen == LIVE ? GREEN : a->screen == CAPTURE ? GOLD : BLUE;
+    const char *status = a->screen == LIVE ? "Uji input" :
+                         a->screen == CAPTURE ? "Menunggu input" : "Edit mapping";
+    label(563-text_width(status,18), 106, 18, color, "%s", status);
+    draw_controller(a);
+    const Profile *p = &a->profile;
+    panel(63, 479, 504, 115, 7, HEAD, 0xFF15243A);
+    label(80, 492, 17, BLUE, "PENGATURAN MOUSE");
+    label(80, 522, 17, INK, "Sensitivitas   %u", p->gain);
+    label(322, 522, 17, INK, "Deadzone   %u", p->deadzone);
+    label(80, 557, 17, INK, "Y   %s", p->invert ? "Terbalik" : "Normal");
+    label(322, 557, 17, INK, "%s", targets[p->mouse_target]);
+    label(237, 522, 16, MUTED, "- / +");
+    label(237, 557, 16, MUTED, "F6");
+    label(486, 522, 16, MUTED, "F7 / F8");
+    label(491, 557, 16, MUTED, "F9");
+}
+
+static void table(const App *a) {
+    frame(606, 92, 630, 521);
+    int editing = a->screen != LIVE;
+    int group = editing ? a->category : ALL;
+    int start = category_start[group], n = category_size[group];
+    int active = a->selected;
+    if (!editing) {
+        active = -1;
+        for (int i = 0; i < ACTIONS; ++i) {
+            if (a->pad.down[i]) { active = i; break; }
+        }
+        if (active < 0 && (a->pad.rx != 128 || a->pad.ry != 128)) active = RS_UP;
+        if (active < 0 && (a->pad.lx != 128 || a->pad.ly != 128)) active = LS_UP;
+    }
+    int first = active - start - ROWS/2;
+    if (first > n - ROWS) first = n-ROWS;
+    if (first < 0) first = 0;
+    for (int i = 0; i < CATEGORIES; ++i) {
+        int x = 624+i*121;
+        centered(x+48, 106, 19, i == group ? BLUE : MUTED, categories[i]);
+        if (i == group) rect(x, 137, 96, 3, BLUE);
+    }
+    if (editing) label(1147, 107, 16, MUTED, "%02d / %02d", active-start+1, n);
+    else label(1147, 107, 16, GREEN, "LIVE");
+    rect(625, 155, 591, 32, HEAD);
+    label(646, 162, 17, MUTED, "Kontrol stik");
+    label(882, 162, 17, MUTED, "Keyboard");
+    label(1044, 162, 17, MUTED, "Mouse");
+    for (int row = 0; row < ROWS && row+first < n; ++row) {
+        int i = start + first + row, y = 191 + 33*row;
+        int focus = editing && i == active;
+        int on = !editing && a->pad.down[i];
+        int target = a->profile.mouse_target == 0 ? RS_UP : LS_UP;
+        int uses_mouse = i >= target && i < target+4 && a->profile.mouse_target != 2;
+        if (uses_mouse && !editing) {
+            int x = target == LS_UP ? a->pad.lx : a->pad.rx;
+            int y_pos = target == LS_UP ? a->pad.ly : a->pad.ry;
+            int dir = i - target;
+            on |= dir == 0 ? y_pos < 128 : dir == 1 ? x < 128 :
+                  dir == 2 ? y_pos > 128 : x > 128;
+        }
+        uint32_t accent = on ? GREEN : a->screen == CAPTURE ? GOLD : BLUE;
+        if (focus || on) {
+            panel(624, y, 591, 32, 6, accent, accent);
+            panel(626, y+2, 587, 28, 4, on ? 0xFF154136 : GLOW, GLOW);
+        } else {
+            if (row%2) rect(625, y, 590, 32, 0xFF142234);
+            rect(625, y+32, 590, 1, LINE);
+        }
+        disc(641, y+16, 3, focus || on ? accent : EDGE, focus || on ? accent : EDGE);
+        label(655, y+6, 19, focus || on ? accent : INK, "%s", action_name[i]);
+        label(842, y+6, 18, focus || on ? accent : MUTED, ">");
+        char key[8];
+        if (focus && a->screen == CAPTURE) label(882, y+6, 18, GOLD, "Tekan tombol atau klik mouse...");
+        else {
+            label(882, y+6, 18, focus || on ? accent : INK, "%s", key_name(a->profile.key[i],key));
+            unsigned mouse = a->profile.mouse[i];
+            if (uses_mouse && !mouse) label(1044, y+6, 18, BLUE, "Gerakan");
+            else label(1044, y+6, 18, mouse ? BLUE : MUTED, "%s%s", clicks[mouse], uses_mouse ? " + arah" : "");
+        }
+    }
+    if (n > ROWS) {
+        rect(1223, 191, 3, 395, LINE);
+        rect(1223, 191+first*395/n, 3, ROWS*395/n, BLUE);
+    }
+}
+
+static void usb(const Inputs *in) {
+    frame(44, 92, 542, 521);
+    frame(606, 92, 630, 521);
+    label(68, 106, 20, BLUE, "KEYBOARD USB");
+    label(630, 106, 20, BLUE, "MOUSE USB");
+    if (in->kb_init) label(68, 176, 20, RED, "INIT ERROR   0x%08X", (unsigned)in->kb_init);
+    else if (in->kb_port < 0) label(68, 176, 20, MUTED, "Belum terhubung");
+    else if (!in->kb_mode_ok) label(68, 176, 20, RED, "RAW / PACKET gagal");
+    else label(68, 176, 20, INK, "Terakhir    %s", in->last_key);
+    label(68, 227, 20, INK, "Ctrl %d     Shift %d     Alt %d     Mask 0x%02X",
+          !!(in->modifiers&17), !!(in->modifiers&34), !!(in->modifiers&68), in->modifiers);
+    label(68, 279, 20, MUTED, "Paket    %u", in->kb_packets);
+    if (in->mouse_init) label(630, 176, 20, RED, "INIT ERROR   0x%08X", (unsigned)in->mouse_init);
+    else if (in->mouse_port < 0) label(630, 176, 20, MUTED, "Belum terhubung");
+    else label(630, 176, 20, INK, "Kiri %d     Kanan %d     Tengah %d     Mask 0x%02X",
+               in->buttons & 1, (in->buttons >> 1)&1, (in->buttons >> 2)&1, in->buttons);
+    label(630, 227, 20, INK, "Delta   X %+d     Y %+d     Roda %+d", in->dx, in->dy, in->wheel);
+    label(630, 279, 20, INK, "Total   X %+lld     Y %+lld     Roda %+lld",
+          (long long)in->total_x, (long long)in->total_y, (long long)in->total_wheel);
+    label(630, 331, 20, MUTED, "Paket    %u", in->mouse_packets);
+    label(46, 645, 19, INK, "F4 / Esc / O     Kembali ke mapping");
+}
+
+static void live_status(const App *a, const Inputs *in) {
+    const VirtualPad *v = &a->output;
+    if (a->paused) label(48, 633, 18, GOLD, "Jeda selama menu sistem terbuka");
+    else if (a->wait_release) label(48, 633, 18, GOLD, "Lepaskan semua tombol untuk melanjutkan");
+    else if (in->kb_init) label(48, 633, 18, RED, "Keyboard INIT ERROR   0x%08X", (unsigned)in->kb_init);
+    else if (in->kb_port >= 0 && !in->kb_mode_ok) label(48, 633, 18, RED, "RAW / PACKET gagal. Sambungkan ulang keyboard.");
+    else if (v->failed) label(48, 633, 18, RED, "LDD %s 0x%08X   F5 coba lagi", v->failed, v->error);
+    else if (v->read_error) label(48, 633, 18, RED, "LDD P%d   Gagal baca 0x%08X", v->port+1, v->read_error);
+    else if (v->port >= 0)
+        label(48, 633, 18, v->verified ? GREEN : GOLD, "Stik virtual P%d    %s", v->port+1,
+              v->verified ? "Input terbaca" : "Tahan tombol untuk uji baca");
+    else if (in->mouse_init) label(48, 633, 18, RED, "Mouse INIT ERROR   0x%08X", (unsigned)in->mouse_init);
+    else if (a->notice) label(48, 633, 18, GOLD, "%s", a->notice);
+    else if (in->kb_port < 0) label(48, 633, 18, GOLD, "Sambungkan keyboard untuk mengatur tombol");
+    else label(48, 633, 18, BLUE, "Mode lokal    Tekan tombol untuk menguji mapping.");
+    if (memchr(a->profile.key, 0x3a, ACTIONS) || memchr(a->profile.key, 0x3d, ACTIONS) ||
+        memchr(a->profile.key, 0x3e, ACTIONS) || memchr(a->profile.key, 0x29, ACTIONS))
+        label(776, 633, 17, GOLD, "Pintasan yang dipetakan perlu Ctrl + Alt");
+    label(48, 667, 18, INK, "F1 / X    Edit mapping                 F4    Tes USB                 F5 / Start    %s stik virtual                 Esc    Keluar",
+          v->port >= 0 ? "Stop" : "Uji");
+}
+
+static void controls(const App *a) {
+    if (a->screen == CAPTURE) {
+        label(48, 633, 19, GOLD, "%s     %s", action_name[a->selected],
+              a->wait_release ? "Lepaskan semua tombol..." : "Tekan tombol keyboard atau klik mouse.");
+        label(48, 667, 18, INK, "Esc / O    Batal          Tombol yang sudah dipakai akan ditukar.       Untuk memasang Esc, gunakan F12 di Edit.");
+    } else if (a->screen == RESET) {
+        label(48, 633, 19, GOLD, "Kembalikan semua pengaturan ke bawaan?");
+        label(48, 667, 18, INK, "Enter / X    Ya             Esc / O    Batal");
+    } else if (a->screen == QUIT) {
+        label(48, 633, 19, GOLD, "Perubahan belum disimpan.");
+        label(48, 667, 18, INK, "F2 / Segitiga    Simpan dan keluar          Del    Keluar tanpa menyimpan          Esc / O    Batal");
+    } else {
+        if (a->notice) label(48, 633, 18, GOLD, "%s", a->notice);
+        else if (a->swapped >= 0) label(48, 633, 18, GOLD, "Ditukar dengan %s", action_name[a->swapped]);
+        else label(48, 633, 18, BLUE, "Atas / bawah    Pilih         Kiri / kanan atau L1 / R1    Kategori         Del    Hapus key         Bksp    Hapus klik");
+        label(48, 667, 18, INK, "Enter / X    Ubah           F2 / Segitiga    Simpan           F3 / Kotak    Reset           Esc / O    Kembali ke uji");
+    }
+}
+
+void draw(VideoContext *v, const App *a, const Inputs *in) {
+    paint_begin(v);
+    header(v, a, in);
+    if (a) {
+        if (a->screen == USB) usb(in);
+        else {
+            overview(a);
+            table(a);
+            if (a->screen == LIVE) live_status(a, in);
+            else controls(a);
+        }
+    }
+    paint_end(v);
+}

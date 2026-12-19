@@ -4,6 +4,7 @@
 #include <string.h>
 #include <io/kb.h>
 #include <io/mouse.h>
+#include <io/pad.h>
 
 #define MAX_PORTS 7
 
@@ -33,13 +34,15 @@ static void decode_hid_key(uint16_t raw_code, char *out_buf, size_t buf_size) {
 
 void inputs_init(Inputs *in) {
     memset(in, 0, sizeof(*in));
-    in->kb_port = in->mouse_port = -1;
+    in->kb_port = in->mouse_port = in->pad_port = -1;
     strcpy(in->last_key, "NONE");
     log_event("[6] Starting keyboard");
     in->kb_init = ioKbInit(MAX_PORTS);
     log_event("ioKbInit=0x%08X, starting mouse", (unsigned)in->kb_init);
     in->mouse_init = ioMouseInit(MAX_PORTS);
     log_event("ioMouseInit=0x%08X", (unsigned)in->mouse_init);
+    in->pad_init = ioPadInit(MAX_PORT_NUM);
+    log_event("ioPadInit=0x%08X", (unsigned)in->pad_init);
 }
 
 static int first_port(const uint8_t *status) {
@@ -48,12 +51,17 @@ static int first_port(const uint8_t *status) {
     return -1;
 }
 
-static int poll_keyboard(Inputs *in) {
+static void release_keys(Inputs *in) {
+    memset(in->keys, 0, sizeof(in->keys));
+    in->modifiers = 0;
+}
+
+static void poll_keyboard(Inputs *in) {
     KbInfo info = {0};
-    int port = ioKbGetInfo(&info) == 0 ? first_port(info.status) : -1;
+    int port = !ioKbGetInfo(&info) && !(info.info & 1) ? first_port(info.status) : -1;
     if (in->kb_port != port) {
         in->kb_port = port;
-        in->modifiers = 0;
+        release_keys(in);
         in->esc_armed = in->kb_mode_ok = 0;
         in->kb_packets = 0;
         strcpy(in->last_key, "NONE");
@@ -65,27 +73,37 @@ static int poll_keyboard(Inputs *in) {
                       port, (unsigned)raw, (unsigned)packet);
         }
     }
-    if (port < 0 || !in->kb_mode_ok) return 0;
+    if (port < 0 || !in->kb_mode_ok) return;
     KbData data = {0};
-    if (ioKbRead(port, &data) || data.nb_keycode < 0 || data.nb_keycode > MAX_KEYCODES)
-        return 0;
-    in->modifiers = (uint8_t)data.mkey._KbMkeyU.mkeys;
-    if (data.nb_keycode > 0) ++in->kb_packets;
-    int escape = 0;
-    for (int i = 0; i < data.nb_keycode; ++i) {
-        uint16_t key = data.keycode[i];
-        if (key < 4) continue;
-        if (key == KB_RAWKEY_ESCAPE) escape = 1;
-        decode_hid_key(key, in->last_key, sizeof(in->last_key));
+    if (ioKbRead(port, &data) || data.nb_keycode < 0 || data.nb_keycode > MAX_KEYCODES) {
+        release_keys(in);
+        return;
     }
-    /* A keyboard may already report ESC when the app starts or reconnects. */
-    if (!escape) in->esc_armed = 1;
-    return escape && in->esc_armed;
+    /* In PACKET mode a report replaces the whole chord. A NO_EVENT
+       report releases the last key. A zero count means no new report. */
+    if (data.nb_keycode > 0) {
+        ++in->kb_packets;
+        release_keys(in);
+        for (int i = 0; i < data.nb_keycode; ++i) {
+            unsigned key = data.keycode[i];
+            if (!key) continue;
+            if (key < 4) { release_keys(in); return; } /* HID rollover */
+            if (key >= 0xe0) continue;
+            in->keys[key] = 1;
+            decode_hid_key(key, in->last_key, sizeof(in->last_key));
+        }
+    }
+    /* A modifier alone can be reported without a regular key. */
+    in->modifiers = (uint8_t)data.mkey._KbMkeyU.mkeys;
+    for (unsigned i = 0; i < 8; ++i)
+        in->keys[0xe0 + i] = !!(in->modifiers & (1u << i));
+    if (!in->keys[KB_RAWKEY_ESCAPE]) in->esc_armed = 1;
+    if (!in->esc_armed) in->keys[KB_RAWKEY_ESCAPE] = 0;
 }
 
 static void poll_mouse(Inputs *in) {
     mouseInfo info = {0};
-    int port = ioMouseGetInfo(&info) == 0 ? first_port(info.status) : -1;
+    int port = !ioMouseGetInfo(&info) && !(info.info & 1) ? first_port(info.status) : -1;
     in->dx = in->dy = in->wheel = 0;
     if (in->mouse_port != port) {
         in->mouse_port = port;
@@ -95,7 +113,11 @@ static void poll_mouse(Inputs *in) {
     }
     if (port < 0) return;
     mouseData data = {0};
-    if (ioMouseGetData(port, &data) || !data.update) return;
+    if (ioMouseGetData(port, &data)) {
+        in->buttons = 0;
+        return;
+    }
+    if (!data.update) return;
     ++in->mouse_packets;
     in->buttons = data.buttons;
     in->dx = data.x_axis;
@@ -106,13 +128,35 @@ static void poll_mouse(Inputs *in) {
     in->total_wheel += in->wheel;
 }
 
-int inputs_poll(Inputs *in) {
-    if (!in->kb_init && poll_keyboard(in)) return 1;
+/* Only a physical pad may navigate menus. Never treat our own LDD
+   output as new input, even if the virtual port is the first one. */
+static void poll_controller(Inputs *in, int virtual_port) {
+    padInfo2 info = {0};
+    int port = -1;
+    if (!ioPadGetInfo2(&info) && !(info.info & 1)) {
+        for (int i = 0; i < MAX_PORT_NUM; ++i) {
+            if (i != virtual_port && (info.port_status[i] & 1) &&
+                info.device_type[i] == PAD_TYPE_STANDARD) { port = i; break; }
+        }
+    }
+    if (in->pad_port != port) {
+        in->pad_buttons = 0;
+        in->pad_port = port;
+    }
+    if (port < 0) return;
+    padData data = {0};
+    if (ioPadGetData(port, &data) || data.len < 0) in->pad_buttons = 0;
+    else if (data.len >= 4) in->pad_buttons = (data.button[2] & 255) | ((data.button[3] & 255) << 8);
+}
+
+void inputs_poll(Inputs *in, int virtual_port) {
+    if (!in->pad_init) poll_controller(in, virtual_port);
+    if (!in->kb_init) poll_keyboard(in);
     if (!in->mouse_init) poll_mouse(in);
-    return 0;
 }
 
 void inputs_end(const Inputs *in) {
+    if (!in->pad_init) ioPadEnd();
     if (!in->mouse_init) ioMouseEnd();
     if (!in->kb_init) ioKbEnd();
 }

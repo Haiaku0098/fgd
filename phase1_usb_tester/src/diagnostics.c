@@ -44,7 +44,7 @@ void show_error(const char *stage, int code) {
     log_event("ERROR %s (0x%08X)", stage, (unsigned)code);
     /* The system dialog is best effort, even when the framebuffer failed. */
     snprintf(message, sizeof(message),
-             "KM USB Tester v" KM_VERSION "\n%s (0x%08X)\n"
+             "KM Mapper v" KM_VERSION "\n%s (0x%08X)\n"
              "Check km_phase1.log in /dev_hdd0/tmp or on USB.\n"
              "Press OK to return to XMB.", stage, (unsigned)code);
     dismissed = 0;

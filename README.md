@@ -1,18 +1,55 @@
-# PS3 K&M USB Tester v1.01
+# PS3 K&M Mapper v1.10
 
-Aplikasi homebrew PS3 ini menguji keyboard dan mouse USB dari XMB. Panel menampilkan tombol terakhir, modifier kiri, klik, pergerakan, scroll, serta jumlah paket. Jika ada beberapa perangkat sejenis, aplikasi menampilkan satu port aktif untuk setiap jenis. Pemetaan input ke DualShock 3 belum termasuk dalam fase ini.
+Pilih fungsi DualShock 3 di layar, lalu tentukan sendiri tombol keyboard atau klik mouse yang memicunya. Misalnya, pilih **Cross (X)** dan tekan **Spasi**. Saat Spasi ditekan di layar uji, tombol X menyala. Diagram juga menunjukkan gerakan kedua analog.
 
-## Instalasi dan uji pada PS3 CFW
+Versi ini menjalankan pemetaan dan uji stik virtual selama aplikasi terbuka. Setelah aplikasi ditutup, stik virtual dilepas. Belum ada plugin latar belakang untuk mengendalikan game lain. Tombol PS tetap milik sistem.
 
-1. Buka [Actions](https://github.com/Haiaku0098/fgd/actions/workflows/main.yml), pilih build **v1.01** yang berhasil, lalu unduh dan ekstrak artefak `phase1_usb_tester_ps3`.
-2. Salin hanya `phase1_usb_tester.pkg` ke direktori utama flashdisk FAT32. Di XMB pilih **Package Manager → Install Package Files → Standard**.
-3. Pastikan judul di XMB menjadi **PS3 K&M USB Tester v1.01**. ID aplikasi tetap `KMUSB0001` sehingga paket ini memperbarui versi lama.
-4. Untuk uji pertama, biarkan flashdisk terpasang dan lepaskan keyboard serta mouse. Buka aplikasi dan tunggu sampai layar **LIVE INPUT** muncul dengan status **DISCONNECTED**.
-5. Sambungkan keyboard dan mouse. Coba huruf, Shift, klik dan scroll. Keluar dengan menekan Esc atau melalui **PS → Quit Game**. Jika Esc tertahan saat tersambung, lepas dulu lalu tekan lagi.
+## Instalasi dan uji pertama
+
+1. Unduh artefak `km_mapper_ps3` dari [Actions](https://github.com/Haiaku0098/fgd/actions/workflows/main.yml) yang berhasil, lalu ekstrak ZIP. Folder dan nama file build masih memakai `phase1_usb_tester` demi kompatibilitas.
+2. Salin `phase1_usb_tester.pkg` ke direktori utama flashdisk FAT32. Di XMB pilih **Package Manager → Install Package Files → Standard**. Paket dengan ID `KMUSB0001` memperbarui tester v1.01.
+3. Pastikan judulnya **PS3 K&M Mapper v1.10**. Sambungkan keyboard, buka aplikasi, lalu tekan Ctrl kiri. Gambar Cross (X) seharusnya menyala hijau. Mouse tidak wajib.
+4. Tekan **F1**, pilih **Cross (X)**, tekan **Enter**, lepas tombol, lalu tekan **Spasi**. Simpan dengan **F2** dan kembali dengan **Esc**. Coba Spasi, tutup dan buka lagi untuk memeriksa profil.
+5. Opsional, tekan **F5** atau **Start** pada stik fisik di layar uji. Tahan tombol yang dipetakan. Pesan **Input terbaca** hanya muncul setelah laporan non-netral yang dikirim cocok dengan hasil pembacaan port virtual melalui `ioPadGetData`. Jika muncul kode LDD, catat pesan itu beserta versi CFW. Pengeditan dan uji lokal tetap tersedia.
+
+## Mengatur profil
+
+| Fungsi | Keyboard | Stik fisik |
+| --- | --- | --- |
+| Masuk ke Edit mapping | F1 | X |
+| Pilih baris | Panah atas / bawah | D-pad atas / bawah |
+| Ganti kategori | Panah kiri / kanan | L1 / R1 atau D-pad kiri / kanan |
+| Ubah tombol terpilih | Enter, lalu tombol baru atau klik mouse | X, lalu tombol baru atau klik mouse |
+| Hapus keyboard / klik mouse | Del / Backspace | — |
+| Simpan profil | F2 | Segitiga |
+| Kembalikan bawaan | F3 lalu Enter | Kotak lalu X |
+| Batal atau kembali ke layar uji | Esc | Lingkaran |
+| Buka atau tutup diagnostik USB | F4 | Lingkaran untuk kembali |
+| Uji atau lepas stik virtual | F5 | Start |
+| Keluar dari layar uji | Esc | PS → Quit Game |
+
+Setiap fungsi dapat memiliki satu tombol keyboard dan satu klik mouse sekaligus. Jika input sudah dipakai, kedua fungsi bertukar input sejenis. Ctrl, Alt dan Shift kiri serta kanan bisa diatur terpisah. Tombol yang tersedia bergantung pada kode yang dikirim perangkat melalui API keyboard PS3.
+
+Untuk memilih Esc sebagai tombol mapping, tekan F12 pada baris yang dipilih di menu Edit. Untuk memilih F12 sendiri, gunakan Enter lalu F12. Jika Esc, F1, F4 atau F5 sudah dipetakan, gunakan **Ctrl kiri + Alt kiri** bersama pintasan tersebut saat di layar uji.
+
+| Fungsi awal | Keyboard | Mouse |
+| --- | --- | --- |
+| Cross, Circle, Square, Triangle | Ctrl kiri, C, R, E | — |
+| L1, R1 | Q, F | — |
+| L2, R2 | Z, X | Klik kanan, klik kiri |
+| L3, R3 | Shift kiri, V | Klik tengah untuk R3 |
+| Start, Select | Enter, Tab | — |
+| D-pad | Panah | — |
+| Analog kiri, urutan atas, kiri, bawah, kanan | W, A, S, D | — |
+| Analog kanan, urutan atas, kiri, bawah, kanan | I, J, K, L | Gerakan mouse |
+
+Di menu Edit, gunakan **- / +** untuk sensitivitas 1–20, **F6** untuk membalik sumbu Y mouse, **F7 / F8** untuk deadzone 0–10 satuan gerakan per laporan, dan **F9** untuk memilih analog kanan, analog kiri atau menonaktifkan gerakan mouse. Posisi pusat analog adalah 128 pada kedua sumbu. Keyboard punya prioritas pada sumbu yang ditekan.
+
+Perubahan langsung berlaku untuk pengujian. Simpan sebelum keluar melalui XMB. Dua file bergantian menyimpan satu profil di `/dev_hdd0/game/KMUSB0001/USRDIR/km_map0.bin` dan `km_map1.bin`. Saat penulisan terputus, aplikasi dapat kembali ke salinan yang masih valid. Log diagnostik tidak menyimpan urutan tombol.
 
 ## Jika aplikasi kembali ke XMB
 
-Periksa bagian terakhir dari `km_phase1.log`. Aplikasi menambahkan catatan mulai dari penanda `=== KM USB Tester v1.01 [1] main ===` ke lokasi yang bisa ditulis saat startup.
+Periksa bagian terakhir dari `km_phase1.log`. Aplikasi menambahkan catatan mulai dari penanda `=== KM Mapper v1.10 [1] main ===` ke lokasi yang bisa ditulis saat startup.
 
 - `/dev_hdd0/tmp/km_phase1.log`
 - `/dev_hdd0/game/KMUSB0001/USRDIR/km_phase1.log`
@@ -41,6 +78,8 @@ bash build_ubuntu.sh --test
 Pemasangan pertama menggunakan `sudo` untuk dependensi Ubuntu dan menyimpan SDK di `~/.cache/kmusb`. Jika sudah memiliki SDK, atur `PS3DEV` dan `PSL1GHT` ke lokasi instalasinya. Untuk memaksa penggunaan SDK proyek, jalankan `env -u PS3DEV -u PSL1GHT bash build_ubuntu.sh --test`.
 
 File keluaran berada di `phase1_usb_tester/`. Gunakan `sha256sum -c SHA256SUMS` untuk memeriksa PKG dan SELF. File SELF terpisah tidak diperlukan untuk instalasi PKG.
+
+Bila variabel `FRAMES` berisi lokasi absolut direktori yang sudah ada saat menjalankan pengujian, simulator juga menulis beberapa tampilan aplikasi dalam format PPM. Masker teks sudah tersedia di `include/glyphs.h`. Sumber pembuatnya ada di `tools/glyphs.py` dan lisensi font di `data/USRDIR/FONT-LICENSE.txt`.
 
 ## Catatan startup
 

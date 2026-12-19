@@ -4,17 +4,20 @@
 
 typedef struct {
     int kb_init, mouse_init;
+    int pad_init, pad_port;
+    uint16_t pad_buttons;
     int kb_port, mouse_port;
     int kb_mode_ok, esc_armed;
     char last_key[64];
     uint8_t modifiers, buttons;
+    uint8_t keys[256];
     int8_t dx, dy, wheel;
     int64_t total_x, total_y, total_wheel;
     uint32_t kb_packets, mouse_packets;
 } Inputs;
 
 void inputs_init(Inputs *in);
-int inputs_poll(Inputs *in);
+void inputs_poll(Inputs *in, int virtual_port);
 void inputs_end(const Inputs *in);
 
 #endif

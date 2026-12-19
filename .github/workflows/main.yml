@@ -1,4 +1,4 @@
-name: Build PS3 Phase 1 PKG
+name: Build PS3 K&M Mapper PKG
 
 on:
   push:
@@ -47,7 +47,7 @@ jobs:
       - name: Upload PS3 PKG
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: phase1_usb_tester_ps3
+          name: km_mapper_ps3
           if-no-files-found: error
           path: |
             phase1_usb_tester/phase1_usb_tester.pkg

@@ -7,11 +7,12 @@ endif
 include $(PSL1GHT)/ppu_rules
 
 TARGET     := phase1_usb_tester
-VERSION    := 1.01
-TITLE      := PS3 K&M USB Tester v$(VERSION)
+VERSION    := 1.10
+TITLE      := PS3 K&M Mapper v$(VERSION)
 APPID      := KMUSB0001
 CONTENTID  := UP0001-$(APPID)_00-0000000000000000
 ICON0      := $(CURDIR)/pkg/ICON0.PNG
+PKGFILES   := $(CURDIR)/data
 BUILD      := build
 SFOXML     := $(CURDIR)/$(BUILD)/sfo.xml
 OUTPUT     := $(CURDIR)/$(TARGET)
@@ -43,7 +44,7 @@ $(OUTPUT).elf: $(OFILES)
 $(SFOXML): $(PS3DEV)/bin/sfo.xml Makefile | $(BUILD)
 	@sed 's/01\.00/0$(VERSION)/g' "$<" > "$@"
 
-$(OUTPUT).pkg: $(ICON0) $(SFOXML)
+$(OUTPUT).pkg: $(ICON0) $(SFOXML) data/USRDIR/FONT-LICENSE.txt
 
 clean:
 	@rm -rf $(BUILD) $(OUTPUT).elf $(OUTPUT).self $(OUTPUT).fake.self \

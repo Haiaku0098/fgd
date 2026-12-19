@@ -11,7 +11,10 @@
 #include <sysutil/sysutil.h>
 #include <sysutil/video.h>
 #include <sysutil/msg.h>
-#include "font8x8.h"
+#include "paint.h"
+#include <stdarg.h>
+#include "app.h"
+#include <io/pad.h>
 
 static sysutilCallback callback;
 static gcmContextData context;
@@ -21,8 +24,19 @@ static unsigned width, height;
 
 static int scenario(const char *s) { return strcmp(getenv("CASE"), s) == 0; }
 
+static int scripted(void) { return getenv("KEYS") != NULL; }
+
 FILE *__real_fopen(const char *path, const char *mode);
 FILE *__wrap_fopen(const char *path, const char *mode) {
+    for (int i = 0; i <= 1; ++i) {
+        char name[24], full[100];
+        snprintf(name, sizeof(name), "km_map%d.bin", i);
+        snprintf(full, sizeof(full), "/dev_hdd0/game/KMUSB0001/USRDIR/%s", name);
+        if (!strcmp(path, full)) {
+            if (scenario("no-save") && mode[0]=='w') return NULL;
+            return __real_fopen(name, mode);
+        }
+    }
     if (scenario("no-log") || strcmp(path, "/dev_hdd0/tmp/km_phase1.log")) return NULL;
     return __real_fopen("events.log", mode);
 }
@@ -32,12 +46,17 @@ int __wrap_usleep(useconds_t usec) {
     return 0;
 }
 
-void __real_gfx_draw_string(VideoContext *, int, int, const char *, uint32_t, int);
-void __wrap_gfx_draw_string(VideoContext *v, int x, int y, const char *s, uint32_t c, int scale) {
-    assert(x >= 0 && x + 8*scale*strlen(s) <= v->width);
-    assert(y >= 0 && y + 8*scale <= (int)v->height);
-    if (flips < 4) printf("%u %s\n", flips, s);
-    __real_gfx_draw_string(v, x, y, s, c, scale);
+void __real_label(int, int, int, uint32_t, const char *, ...);
+void __wrap_label(int x, int y, int size, uint32_t c, const char *fmt, ...) {
+    char s[160];
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(s, sizeof(s), fmt, args);
+    va_end(args);
+    assert(x >= 0 && x + text_width(s,size) <= 1280);
+    assert(y >= 0 && y + size <= 720);
+    if (flips < 4 || scripted()) printf("%u %s\n", flips, s);
+    __real_label(x, y, size, c, "%s", s);
 }
 
 s32 sysUtilRegisterCallback(s32 slot, sysutilCallback cb, void *data) {
@@ -47,7 +66,10 @@ s32 sysUtilRegisterCallback(s32 slot, sysutilCallback cb, void *data) {
 }
 s32 sysUtilUnregisterCallback(s32 slot) { callback = NULL; return 0; }
 s32 sysUtilCheckCallback(void) {
-    if (callback && (flips >= (scenario("long") ? 125u : 5u) ||
+    unsigned limit = scripted() ? 1 + strlen(getenv("KEYS"))/2 : (scenario("long") ? 125u : 5u);
+    if (flips == 4 && scenario("overlay")) callback(SYSUTIL_MENU_OPEN, 0, NULL);
+    if (flips == 5 && scenario("overlay")) callback(SYSUTIL_MENU_CLOSE, 0, NULL);
+    if (callback && (flips >= limit ||
         (scenario("quit-busy") && waits > 30)))
         callback(SYSUTIL_EXIT_GAME, 0, NULL);
     return 0;
@@ -71,6 +93,26 @@ s32 ioKbSetCodeType(u32 p, KbCodeType type) {
 s32 ioKbSetReadMode(u32 p, KbRmode m) { assert(m == KB_RMODE_PACKET); return 0; }
 s32 ioKbRead(u32 p, KbData *k) {
     assert(p == 0 && !scenario("mode-error"));
+    if (scripted()) {
+        unsigned code;
+        assert(sscanf(getenv("KEYS")+(flips-1)*2, "%2x", &code) == 1);
+        k->nb_keycode = code == 0xff ? 0 : 1;
+        if (code >= 0xe0 && code <= 0xe7) k->mkey._KbMkeyU.mkeys = 1u << (code-0xe0);
+        else k->keycode[0] = code;
+        if (code == 0xfc || code == 0xfd) {
+            k->mkey._KbMkeyU.mkeys = 1;
+            k->nb_keycode = 3;
+            k->keycode[0] = KB_RAWKEY_W;
+            k->keycode[1] = code == 0xfc ? KB_RAWKEY_S : KB_RAWKEY_D;
+            k->keycode[2] = KB_RAWKEY_L;
+        }
+        if (code == 0xfe) {
+            k->mkey._KbMkeyU.mkeys = 5;
+            k->keycode[0] = KB_RAWKEY_F1;
+        }
+        if (scenario("read-error") && flips == 2) return -32;
+        return 0;
+    }
     k->mkey._KbMkeyU.mkeys = 3;
     k->nb_keycode = 1;
     k->keycode[0] = 4;
@@ -89,10 +131,24 @@ s32 ioMouseEnd(void) { assert(!scenario("mouse-error")); return 0; }
 s32 ioMouseGetInfo(mouseInfo *m) {
     m->status[0] = !(scenario("empty") || (scenario("unplug") && flips == 2));
     if (scenario("two")) m->status[1] = 1;
+    if (scripted() && !scenario("click") && !scenario("usb") && !scenario("mouse-hold") && !scenario("mouse-map") && !scenario("mouse-limit"))
+        m->status[0] = 0;
     return 0;
 }
 s32 ioMouseGetData(u32 p, mouseData *m) {
     assert(p == 0);
+    if (scenario("mouse-map") || scenario("mouse-limit")) {
+        m->update = 1;
+        m->x_axis = scenario("mouse-limit") ? 127 : 2;
+        m->y_axis = scenario("mouse-limit") ? -128 : -1;
+        return 0;
+    }
+    if (scenario("click")) {
+        m->update = 1;
+        m->buttons = flips == 6 || flips == 10;
+        return 0;
+    }
+    if (scenario("mouse-hold") && flips > 1) return flips == 2 ? 0 : -1;
     m->update = 1; m->buttons = 1; m->x_axis = 5; m->y_axis = -2; m->wheel = 1;
     return 0;
 }
@@ -146,7 +202,7 @@ u32 gcmGetFlipStatus(void) { return scenario("stuck") || scenario("quit-busy"); 
 s32 gcmSetFlip(gcmContextData *c, u8 i) {
     assert(i == flips % 2 && pixels[i]);
     if (scenario("flip") || (scenario("late-flip") && flips == 2)) return -19;
-    if (getenv("FRAME") && flips == 1) {
+    if (getenv("FRAME") && flips == (getenv("AT") ? (unsigned)atoi(getenv("AT")) : 1u)) {
         FILE *f = __real_fopen(getenv("FRAME"), "wb");
         assert(f);
         fprintf(f, "P6\n%u %u\n255\n", width, height);
@@ -158,4 +214,82 @@ s32 gcmSetFlip(gcmContextData *c, u8 i) {
     }
     printf("flip %u\n", ++flips);
     return 0;
+}
+
+
+static int initialized, registered;
+static padData report;
+
+s32 ioPadInit(u32 max) {
+    assert(!initialized && max == MAX_PORT_NUM);
+    if (scenario("pad-init")) return -2;
+    initialized = 1;
+    return 0;
+}
+s32 ioPadEnd(void) {
+    assert(initialized && !registered);
+    initialized = 0;
+    puts("pad ended");
+    return 0;
+}
+s32 ioPadLddRegisterController(void) {
+    assert(initialized && !registered);
+    if (scenario("pad-register")) return -3;
+    registered = 1;
+    return 19;
+}
+s32 ioPadLddGetPortNo(s32 handle) {
+    assert(registered && handle == 19);
+    return scenario("pad-port") ? -4 : 2;
+}
+u32 ioPadLddDataInsert(s32 handle, padData *data) {
+    assert(registered && handle == 19 && data->len == 8 && data->button[1] == 0x74);
+    if (scenario("pad-insert") && data->button[3]) return 0x80121101;
+    report = *data;
+    printf("send %u %02x/%02x R%u,%u L%u,%u\n", flips, data->button[2], data->button[3],
+        data->button[4], data->button[5], data->button[6], data->button[7]);
+    return 0;
+}
+s32 ioPadGetInfo2(padInfo2 *i) {
+    assert(initialized);
+    if (registered) {
+        i->port_status[2] = 1;
+        i->device_type[2] = PAD_TYPE_LDD;
+    }
+    if (scenario("physical")) i->port_status[0] = 1;
+    return 0;
+}
+s32 ioPadGetData(u32 port, padData *data) {
+    if (port == 0) {
+        assert(scenario("physical"));
+        data->len = 8;
+        if (flips == 2 || flips == 4) data->button[3] = PAD_CTRL_CROSS;
+        if (flips == 8) data->button[3] = PAD_CTRL_TRIANGLE;
+        if (flips == 10) data->button[3] = PAD_CTRL_CIRCLE;
+        if (flips == 13) data->button[2] = PAD_CTRL_START;
+        return 0;
+    }
+    assert(registered && port == 2);
+    if (scenario("pad-read")) return -5;
+    *data = report;
+    if (scenario("pad-mismatch")) data->button[3] ^= PAD_CTRL_CROSS;
+    return 0;
+}
+s32 ioPadLddUnregisterController(s32 handle) {
+    assert(registered && handle == 19);
+    assert(!report.button[2] && !report.button[3]);
+    for (int i = 4; i < 8; ++i) assert(report.button[i] == 128);
+    registered = 0;
+    return 0;
+}
+
+int __real_app_frame(App *a, const Inputs *in, int paused);
+int __wrap_app_frame(App *a, const Inputs *in, int paused) {
+    int quit = __real_app_frame(a, in, paused);
+    printf("menu %u screen%d row%d group%d\n", flips, a->screen, a->selected, a->category);
+    const Pad *p = &a->pad;
+    printf("state %u X%d L3%d R2%d L%u,%u R%u,%u key%02x M%d gain%d inv%d\n", flips,
+           p->down[CROSS], p->down[L3], p->down[R2], p->lx, p->ly, p->rx, p->ry,
+           a->profile.key[CROSS], a->profile.mouse[CROSS], a->profile.gain, a->profile.invert);
+    return quit;
 }
