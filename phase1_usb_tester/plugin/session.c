@@ -83,7 +83,7 @@ static void announce_pad(Session *s) {
     if (s->usb_mode == USB_AUTO && !tester_usb) {
         restore_keyboard(s);
         s->usb_mode = USB_OFF;
-        s->overlay = 0;
+        s->overlay = s->views = s->views_known = s->initial_views = 0;
         s->release = 1;
     }
     if (tester_usb && s->usb_mode == USB_OFF) {
@@ -115,6 +115,34 @@ static int first_port(const uint8_t *status) {
     return -1;
 }
 
+/* Some VSH views remain loaded throughout gameplay. Only for the
+   known P1 tester, learn the initial non-OSK set after a stable second
+   with the VSH keyboard marked intercepted. A newly loaded view or
+   a return of keyboard focus to VSH suspends this exception. Never
+   change the system focus or use data outside the returned packet. */
+static int usb_overlay(Session *s, int intercepted) {
+    int views = game_views();
+    int tester = s->output.port == 0 && !strcmp(s->title, KM_TEST_ID);
+    int64_t now = sysGetSystemTime();
+    if (!s->ticks || views != s->views || intercepted != s->kb_intercept) {
+        s->views_since = now;
+        s->views = views;
+        log_event("USB views=%02X flags=%d tester=%d", (unsigned)views, intercepted, tester);
+    }
+    if (!tester) return !!(views & ~VIEW_EXPLORE);
+    if (views & VIEW_OSK) return 1;
+    if (!intercepted) return views != 0;
+    if (!s->views_known) {
+        if (now - s->views_since < 1000000) return views != 0;
+        s->initial_views = views;
+        s->views_known = 1;
+        log_event("USB initial views=%02X", (unsigned)views);
+    }
+    /* Once a view disappears it must not be ignored if it comes back. */
+    s->initial_views &= views;
+    return !!(views & ~s->initial_views);
+}
+
 static void keyboard(Session *s) {
     Inputs *in = &s->input;
     KbInfo info = {0};
@@ -124,7 +152,12 @@ static void keyboard(Session *s) {
     if (!s->ticks || s->ticks == 500 || s->kb_device != device || intercepted != s->kb_intercept)
         log_event("Keyboard status=%08X devices=%u flags=%08X port=%d", (unsigned)rc, info.connected, info.info, device);
     s->kb_device = device;
-    int overlay = s->usb_mode && game_overlay();
+    int overlay = s->usb_mode && usb_overlay(s, intercepted);
+    if (s->overlay && !overlay && !s->saw_action) {
+        if (s->usb_ready) game_notice("KM | USB lanjut | Lepas tombol lalu coba W");
+        s->usb_ready = s->usb_reads = s->usb_packets = s->usb_errors = 0;
+        s->usb_start = sysGetSystemTime();
+    }
     if (intercepted != s->kb_intercept || overlay != s->overlay) {
         log_event("Keyboard intercepted=%d overlay=%d", intercepted, overlay);
         restore_keyboard(s);
@@ -203,7 +236,7 @@ static void usb_status(Session *s) {
     if (s->usb_ready || (!s->saw_action && sysGetSystemTime() - s->usb_start < 12000000)) return;
     s->usb_ready = 1;
     const char *status = s->saw_action ? "K4 | Input keyboard diterima stik virtual" :
-        s->overlay ? "K7 | Menu sistem terdeteksi, input dijeda" :
+        s->overlay ? "K7 | Input dijeda, cek tampilan sistem" :
         s->kb_device < 0 ? "K0 | Port keyboard tidak terlihat" :
         !s->input.kb_mode_ok || s->kb_read_error || !s->usb_reads ? "K2 | Gagal membaca keyboard" :
         s->usb_packets ? "K6 | Tombol terbaca, belum ada gerakan | Cek profil" :
@@ -213,7 +246,8 @@ static void usb_status(Session *s) {
               mode, s->usb_reads, s->usb_errors, s->usb_packets, s->kb_intercept, s->overlay, status);
     if (!s->saw_action) {
         char msg[112];
-        snprintf(msg, sizeof(msg), "KM | USB %s | %s", mode, status);
+        snprintf(msg, sizeof(msg), "KM | USB %s | %s | V%02X I%d", mode, status,
+                 (unsigned)s->views, s->kb_intercept);
         game_notice(msg);
     }
 }

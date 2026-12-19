@@ -26,7 +26,8 @@ s64 sysGetSystemTime(void) { return clock_us; }
 static int old_mode = KB_RMODE_INPUTCHAR, old_type = KB_CODETYPE_ASCII;
 static int key, mods, dx, buttons;
 static int menu, empty_packet, read_error, status_code, auto_notice;
-int game_overlay(void) { return menu; }
+static int loaded_views;
+int game_views(void) { return menu ? VIEW_OSK : loaded_views; }
 static padData last;
 static struct { char path[96]; unsigned size; unsigned char bytes[96]; } disk[24];
 
@@ -381,6 +382,69 @@ static void test_auto(void) {
 #endif
 }
 
+static void test_views(void) {
+#ifdef __PPU__
+    simulate_player_one = 1;
+#else
+    assigned = 0;
+#endif
+    strcpy(title, KM_TEST_ID);
+    intercepted = 1;
+    int initial = VIEW_XMB | VIEW_OSKCONF | VIEW_DIALOG;
+    loaded_views = initial;
+    int prior = reads;
+    tick(50, 0); tick(50, 0);
+    assert(session.overlay && reads == prior);
+    session.views_since = sysGetSystemTime() - 1100000;
+    tick(50, 0); tick(50, KB_RAWKEY_W);
+    assert(!session.overlay && session.initial_views == initial);
+    assert(last.button[7] == 0 && status_code == 4);
+    prior = reads;
+    loaded_views |= VIEW_EXPLORE;
+    tick(50, KB_RAWKEY_W);
+    assert(session.overlay && reads == prior && last.button[7] == 128);
+    loaded_views = initial;
+    tick(50, KB_RAWKEY_W);
+    assert(last.button[7] == 128);
+    tick(50, 0); tick(50, KB_RAWKEY_W);
+    assert(last.button[7] == 0);
+    intercepted = 0;
+    prior = reads;
+    tick(50, KB_RAWKEY_W);
+    assert(session.overlay && reads == prior && last.button[7] == 128);
+    intercepted = 1;
+    loaded_views = 0; tick(50, 0);
+    loaded_views = VIEW_XMB; tick(50, KB_RAWKEY_W);
+    assert(session.overlay && last.button[7] == 128);
+    tick(0, 0);
+    loaded_views = VIEW_OSK;
+    tick(51, 0); tick(51, 0);
+    session.views_since = session.usb_start = sysGetSystemTime() - 12500000;
+    tick(51, KB_RAWKEY_W);
+    assert(status_code == 7 && session.overlay && !session.usb_reads);
+    loaded_views = 0;
+    tick(51, 0);
+    assert(!session.usb_ready && !session.overlay);
+    tick(51, KB_RAWKEY_W);
+    assert(status_code == 4 && last.button[7] == 0);
+    tick(0, 0);
+    strcpy(title, "BLES01976");
+    loaded_views = VIEW_XMB;
+    start_usb(52);
+    session.views_since = sysGetSystemTime() - 12500000;
+    tick(52, KB_RAWKEY_W);
+    assert(status_code == 7 && session.overlay && !session.usb_reads);
+    tick(0, 0);
+    intercepted = loaded_views = 0;
+#ifdef __PPU__
+    simulate_player_one = 0;
+#endif
+    log_event("KM USB resident views, menu changes, OSK, resume, title isolation OK");
+#ifndef __PPU__
+    puts("PASS USB resident views, menu changes, OSK, resume, title isolation");
+#endif
+}
+
 int main(void) {
     log_event("KM session test started");
     strcpy(title, "KMUSB0001");
@@ -480,6 +544,7 @@ int main(void) {
     test_analog();
     test_usb();
     test_auto();
+    test_views();
     log_event("KM session test done");
     return 0;
 }

@@ -3,7 +3,7 @@
 
 /* Single version source for XMB, UI, PRX, build targets and release files. */
 #define KM_MAJOR 1
-#define KM_MINOR 25
+#define KM_MINOR 26
 #define KM_STR_(v) #v
 #define KM_STR(v) KM_STR_(v)
 #define KM_VERSION KM_STR(KM_MAJOR) "." KM_STR(KM_MINOR)

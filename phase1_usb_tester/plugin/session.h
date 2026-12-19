@@ -4,6 +4,7 @@
 #include <io/kb.h>
 
 enum { USB_OFF, USB_MANUAL, USB_AUTO };
+enum { VIEW_XMB = 1, VIEW_OSK = 2, VIEW_OSKCONF = 4, VIEW_DIALOG = 8, VIEW_EXPLORE = 16 };
 
 typedef struct {
     uint32_t pid;
@@ -19,14 +20,15 @@ typedef struct {
     int kb_notice, kb_wait, config_wait, kb_device;
     int test, phase;
     int usb_mode, overlay, usb_ready, usb_reads, usb_packets, usb_errors;
-    int64_t usb_start;
+    int views, initial_views, views_known;
+    int64_t views_since, usb_start;
     int64_t start_us;
     int retry_ticks, retried, port_poll;
 } Session;
 
 void game_notice(const char *message);
 int game_title(TitleId title);
-int game_overlay(void);
+int game_views(void);
 int session_step(Session *s, uint32_t game_pid);
 void session_stop(Session *s);
 

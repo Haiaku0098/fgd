@@ -57,10 +57,15 @@ void log_event(const char *format, ...) {
 
 void game_notice(const char *message) { vshNotify(message); }
 
-/* These views may take text input or own the in-game menu. */
-int game_overlay(void) {
-    return paf_view_find("xmb_plugin") || paf_view_find("osk_plugin") ||
-           paf_view_find("oskconf_plugin") || paf_view_find("msgdialog_plugin");
+/* Find reports loaded views, not which ones are visible. */
+int game_views(void) {
+    int views = 0;
+    if (paf_view_find("xmb_plugin")) views |= VIEW_XMB;
+    if (paf_view_find("osk_plugin")) views |= VIEW_OSK;
+    if (paf_view_find("oskconf_plugin")) views |= VIEW_OSKCONF;
+    if (paf_view_find("msgdialog_plugin")) views |= VIEW_DIALOG;
+    if (paf_view_find("explore_plugin")) views |= VIEW_EXPLORE;
+    return views;
 }
 
 int game_title(TitleId title) {
