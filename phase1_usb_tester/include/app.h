@@ -4,13 +4,16 @@
 #include "virtual_pad.h"
 #include "video.h"
 
-typedef enum { LIVE, USB, EDIT, CAPTURE, RESET, QUIT } Screen;
+typedef enum { LIVE, USB, EDIT, CAPTURE, RESET, QUIT, PROFILES, TYPE_ID, LAUNCH } Screen;
 enum { ALL, ANALOG, DPAD, BUTTONS, CATEGORIES };
 extern const int category_start[CATEGORIES], category_size[CATEGORIES];
 
 typedef struct {
     Screen screen;
     Profile profile, saved;
+    TitleId title, typed;
+    TitleList games;
+    int game_count, game_row, driving, dedicated;
     int category, selected, wait_release, swapped;
     const char *notice;
     uint8_t previous[256], previous_buttons;

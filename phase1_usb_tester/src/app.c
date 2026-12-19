@@ -1,4 +1,5 @@
 #include "app.h"
+#include "launcher.h"
 #include "diagnostics.h"
 #include <io/kb.h>
 #include <io/pad.h>
@@ -7,20 +8,25 @@
 const int category_start[CATEGORIES] = { CROSS, LS_UP, DP_UP, CROSS };
 const int category_size[CATEGORIES] = { ACTIONS, 8, 4, 12 };
 
+static void open_profile(App *a) {
+    int loaded = load_profile(&a->profile, a->title, a->driving);
+    log_event("Mapper profile=%d mode=%d", loaded, a->driving);
+    a->saved = a->profile;
+    a->dedicated = loaded == 1;
+    a->swapped = -1;
+    a->notice = loaded < 0 ? "Profil rusak. Memakai cadangan atau bawaan." : NULL;
+}
+
 void app_init(App *a) {
     memset(a, 0, sizeof(*a));
     virtual_init(&a->output);
     neutral_pad(&a->pad);
-    int loaded = load_profile(&a->profile);
-    log_event("Mapper profile=%d", loaded);
-    a->saved = a->profile;
-    a->swapped = -1;
-    if (loaded < 0) a->notice = "Profil rusak. Memakai bawaan.";
+    open_profile(a);
 }
 
 static int save(App *a) {
-    int ok = save_profile(&a->profile);
-    if (ok) a->saved = a->profile;
+    int ok = save_profile(&a->profile, a->title, a->driving);
+    if (ok) { a->saved = a->profile; a->dedicated = 1; }
     a->notice = ok ? "Profil tersimpan" : "Gagal menyimpan. Coba F2 lagi.";
     log_event("Mapper save %s", ok ? "OK" : "failed");
     return ok;
@@ -61,6 +67,62 @@ static void capture(App *a, const Inputs *in) {
 static int shortcut(const App *a, const Inputs *in, uint8_t key) {
     if (!in->keys[key] || a->previous[key]) return 0;
     return !memchr(a->profile.key, key, ACTIONS) || (in->keys[KEY_CTRL] && in->keys[KEY_ALT]);
+}
+
+static int can_switch(App *a) {
+    if (!memcmp(&a->profile, &a->saved, sizeof(Profile))) return 1;
+    a->notice = "Simpan dulu dengan F2 sebelum berganti profil.";
+    return 0;
+}
+
+static void choose_game(App *a, const char *id) {
+    strcpy(a->title, id);
+    a->category = ALL;
+    a->selected = CROSS;
+    open_profile(a);
+    a->screen = EDIT;
+    a->wait_release = 1;
+    if (*id && !a->dedicated && !a->notice)
+        a->notice = "Profil baru. F3 untuk preset GTA V PC, F2 untuk menyimpan.";
+}
+
+static void game_picker(App *a, const Inputs *in) {
+    if (BACK) {
+        a->screen = a->screen == TYPE_ID ? PROFILES : LIVE;
+        a->notice = NULL;
+        a->wait_release = 1;
+        return;
+    }
+    if (a->screen == TYPE_ID) {
+        size_t len = strlen(a->typed);
+        if (ACCEPT) {
+            if (title_valid(a->typed)) choose_game(a, a->typed);
+            else a->notice = "Title ID harus 9 huruf atau angka. Cek kembali.";
+        } else if (HIT(BS) && len) {
+            a->typed[len-1] = 0;
+            a->notice = NULL;
+        } else if (len < 9) {
+            for (int k = KB_RAWKEY_A; k <= KB_RAWKEY_0; ++k) {
+                if (!in->keys[k] || a->previous[k]) continue;
+                a->typed[len] = k <= KB_RAWKEY_Z ? 'A'+k-KB_RAWKEY_A :
+                                k == KB_RAWKEY_0 ? '0' : '1'+k-KB_RAWKEY_1;
+                a->typed[len+1] = 0;
+                a->notice = NULL;
+                break;
+            }
+        }
+        return;
+    }
+    int n = a->game_count + 2;
+    if (HIT(UP_ARROW) || PAD(PAD_CTRL_UP)) a->game_row = (a->game_row+n-1)%n;
+    else if (HIT(DOWN_ARROW) || PAD(PAD_CTRL_DOWN)) a->game_row = (a->game_row+1)%n;
+    else if (ACCEPT) {
+        if (!a->game_row) choose_game(a, "");
+        else if (a->game_row == 1) {
+            memset(a->typed, 0, sizeof(a->typed));
+            a->screen = TYPE_ID;
+        } else choose_game(a, a->games.ids[a->game_row-2]);
+    }
 }
 
 static void edit(App *a, const Inputs *in) {
@@ -114,12 +176,23 @@ int app_frame(App *a, const Inputs *in, int paused) {
         if (a->screen == CAPTURE || a->screen == RESET) a->screen = EDIT;
     } else if (a->wait_release) {
         a->wait_release = any_pressed(in);
+    } else if (a->screen == LAUNCH) {
+        if (BACK) {
+            a->screen = LIVE;
+            a->wait_release = 1;
+            a->notice = NULL;
+        } else if (ACCEPT && !a->notice) {
+            virtual_close(&a->output);
+            a->notice = launch_game_mapper();
+        }
+    } else if (a->screen == PROFILES || a->screen == TYPE_ID) {
+        game_picker(a, in);
     } else if (a->screen == CAPTURE) {
         if (BACK) { a->screen = EDIT; a->notice = NULL; }
         else capture(a, in);
     } else if (a->screen == RESET) {
         if (ACCEPT) {
-            a->profile = defaults;
+            a->profile = a->driving ? driving_defaults : defaults;
             a->screen = EDIT;
             a->notice = "Profil bawaan diterapkan";
         } else if (BACK) a->screen = EDIT;
@@ -130,10 +203,32 @@ int app_frame(App *a, const Inputs *in, int paused) {
             quit = save(a);
             if (!quit) a->screen = EDIT;
         }
+    } else if ((a->screen == EDIT && HIT(F10)) ||
+               (a->screen == LIVE && (shortcut(a, in, KB_RAWKEY_F10) || PAD(PAD_CTRL_SELECT)))) {
+        if (can_switch(a)) {
+            a->game_count = title_list(&a->games);
+            a->game_row = 0;
+            a->notice = NULL;
+            a->screen = PROFILES;
+        }
+    } else if ((a->screen == EDIT && HIT(F11)) ||
+               (a->screen == LIVE && shortcut(a, in, KB_RAWKEY_F11))) {
+        if (can_switch(a)) {
+            a->driving ^= 1;
+            open_profile(a);
+            a->wait_release = 1;
+        }
     } else if (a->screen == EDIT) {
         edit(a, in);
     } else if (a->screen == USB) {
         if (HIT(F4) || BACK) { a->screen = LIVE; a->wait_release = 1; }
+    } else if (shortcut(a, in, KB_RAWKEY_F9) || PAD(PAD_CTRL_TRIANGLE << 8)) {
+        if (can_switch(a)) {
+            a->notice = NULL;
+            a->screen = LAUNCH;
+        }
+    } else if (shortcut(a, in, KB_RAWKEY_F2) && memcmp(&a->profile, &a->saved, sizeof(Profile))) {
+        save(a);
     } else if (shortcut(a, in, KB_RAWKEY_ESCAPE)) {
         if (memcmp(&a->profile, &a->saved, sizeof(Profile))) a->screen = QUIT;
         else quit = 1;

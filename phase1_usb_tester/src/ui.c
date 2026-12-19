@@ -33,15 +33,17 @@ static void header(const VideoContext *v, const App *a, const Inputs *in) {
     rect(42, 32, 5, 26, BLUE);
     label(59, 30, 27, BLUE, "PS3 K&M MAPPER");
     label(307, 36, 17, MUTED, "v" KM_VERSION);
-    label(375, 36, 17, MUTED, "%u x %u", v->width, v->height);
+    if (!a) label(375, 36, 17, MUTED, "%u x %u", v->width, v->height);
     rect(44, 73, 1192, 1, EDGE);
     rect(44, 73, 182, 2, BLUE);
     if (!a) {
         label(54, 108, 21, BLUE, "Menyiapkan perangkat USB...");
         return;
     }
-    label(579, 36, 17, changed(a) ? GOLD : MUTED, "%s",
-          changed(a) ? "Belum disimpan" : "Profil aktif");
+    label(377, 28, 18, BLUE, "%s   /   %s", a->title[0] ? a->title : "Umum",
+          a->driving ? "Kendaraan" : "Jalan kaki");
+    label(377, 49, 15, changed(a) ? GOLD : MUTED, "%s", changed(a) ? "Belum disimpan" :
+          a->dedicated ? "Profil tersimpan" : a->title[0] ? "Mengikuti Umum" : "Preset GTA V PC");
     device(762, "Keyboard", in->kb_init, in->kb_port);
     device(923, "Mouse", in->mouse_init, in->mouse_port);
     device(1063, "Stik fisik", in->pad_init, in->pad_port);
@@ -181,10 +183,11 @@ static void live_status(const App *a, const Inputs *in) {
     else if (a->notice) label(48, 633, 18, GOLD, "%s", a->notice);
     else if (in->kb_port < 0) label(48, 633, 18, GOLD, "Sambungkan keyboard untuk mengatur tombol");
     else label(48, 633, 18, BLUE, "Mode lokal    Tekan tombol untuk menguji mapping.");
-    if (memchr(a->profile.key, 0x3a, ACTIONS) || memchr(a->profile.key, 0x3d, ACTIONS) ||
+    if (memchr(a->profile.key, 0x42, ACTIONS) || memchr(a->profile.key, 0x43, ACTIONS) ||
+        memchr(a->profile.key, 0x44, ACTIONS) || memchr(a->profile.key, 0x3a, ACTIONS) || memchr(a->profile.key, 0x3d, ACTIONS) ||
         memchr(a->profile.key, 0x3e, ACTIONS) || memchr(a->profile.key, 0x29, ACTIONS))
         label(776, 633, 17, GOLD, "Pintasan yang dipetakan perlu Ctrl + Alt");
-    label(48, 667, 18, INK, "F1 / X    Edit mapping                 F4    Tes USB                 F5 / Start    %s stik virtual                 Esc    Keluar",
+    label(48, 667, 18, INK, "F1 / X  Edit      F4  USB      F5  %s stik      F9  Plugin game      F10  Profil      F11  Ganti mode      Esc  Keluar",
           v->port >= 0 ? "Stop" : "Uji");
 }
 
@@ -203,15 +206,69 @@ static void controls(const App *a) {
         if (a->notice) label(48, 633, 18, GOLD, "%s", a->notice);
         else if (a->swapped >= 0) label(48, 633, 18, GOLD, "Ditukar dengan %s", action_name[a->swapped]);
         else label(48, 633, 18, BLUE, "Atas / bawah    Pilih         Kiri / kanan atau L1 / R1    Kategori         Del    Hapus key         Bksp    Hapus klik");
-        label(48, 667, 18, INK, "Enter / X    Ubah           F2 / Segitiga    Simpan           F3 / Kotak    Reset           Esc / O    Kembali ke uji");
+        label(48, 667, 18, INK, "Enter / X  Ubah      F2 / Segitiga  Simpan      F3 / Kotak  GTA V PC      F10  Profil      F11  Mode      Esc / O  Kembali");
     }
+}
+
+static void game_screen(const App *a) {
+    frame(44, 92, 542, 521);
+    frame(606, 92, 630, 521);
+    label(65, 106, 20, BLUE, "PROFIL GAME");
+    label(631, 106, 20, INK, "CARA KERJA");
+    if (a->screen == TYPE_ID) {
+        label(72, 192, 21, INK, "Masukkan Title ID game");
+        panel(72, 244, 478, 65, 8, GLOW, GLOW);
+        label(96, 258, 32, BLUE, "%s%s", a->typed, strlen(a->typed) < 9 ? "_" : "");
+        label(72, 344, 18, MUTED, "9 karakter tanpa spasi atau tanda hubung.");
+        label(72, 380, 18, MUTED, "Backspace menghapus satu karakter.");
+    } else {
+        for (int i = 0; i < a->game_count+2; ++i) {
+            int y = 154 + i*44;
+            int focus = i == a->game_row;
+            const char *name = i == 0 ? "Umum" : i == 1 ? "+ Masukkan Title ID" : a->games.ids[i-2];
+            panel(64, y, 502, 38, 5, focus ? GLOW : HEAD, focus ? GLOW : HEAD);
+            if (focus) rect(64, y+1, 4, 36, BLUE);
+            label(81, y+8, 20, focus ? BLUE : INK, "%s", name);
+            if (i == 2) label(461, y+9, 16, MUTED, "Terakhir");
+        }
+    }
+    label(631, 172, 21, BLUE, "Profil otomatis");
+    label(631, 210, 18, INK, "Plugin memilih profil sesuai Title ID game yang dibuka.");
+    label(631, 240, 18, INK, "Jika belum dibuat, kontrol mengikuti profil Umum.");
+    label(631, 289, 18, MUTED, "Setelah bermain dengan plugin, buka F10 untuk melihat");
+    label(631, 316, 18, MUTED, "8 ID terakhir. Profil lain tetap bisa dibuka lewat ID.");
+    label(631, 375, 21, BLUE, "Preset GTA V PC");
+    label(631, 415, 18, INK, "F3 memulihkan preset. F2 menyimpan mode yang aktif.");
+    label(631, 445, 18, INK, "F11 berganti antara jalan kaki dan kendaraan.");
+    label(631, 488, 18, MUTED, "W / S    Maju dan mundur  atau  gas dan rem");
+    label(631, 520, 18, MUTED, "Spasi    Lompat  atau  rem tangan");
+    label(631, 552, 18, MUTED, "F    Masuk dan keluar kendaraan");
+    if (a->notice) label(48, 632, 18, GOLD, "%s", a->notice);
+    label(48, 666, 18, INK, "Panah    Pilih        Enter / X    Buka profil        Esc / O    Kembali");
+}
+
+static void launch_screen(const App *a) {
+    frame(44, 92, 1192, 521);
+    label(67, 106, 20, BLUE, "PLUGIN GAME    /    webMAN MOD");
+    label(76, 177, 25, INK, "Aktifkan mapping untuk sesi PS3 ini?");
+    label(76, 229, 19, MUTED, "Meminta webMAN MOD di PS3 ini memuat plugin ke slot VSH yang kosong.");
+    label(76, 266, 19, MUTED, "Daftar startup tidak diubah. Restart PS3 untuk melepas plugin.");
+    label(76, 323, 20, BLUE, "Setelah plugin dimuat");
+    label(76, 362, 19, INK, "Kembali dengan Esc, keluar ke XMB, lalu buka game. Tunggu notifikasi port stik.");
+    label(76, 401, 19, INK, "F11    Jalan kaki / kendaraan          Ctrl kiri + Alt kiri + F10    Jeda / lanjut");
+    label(76, 446, 18, MUTED, "Gunakan profil per game lewat F10. Dukungan stik virtual bergantung pada game.");
+    panel(72, 515, 1136, 67, 6, GLOW, GLOW);
+    label(95, 537, 20, a->notice ? GOLD : INK, "%s", a->notice ? a->notice : "Enter / X    Aktifkan plugin");
+    label(48, 644, 19, INK, "Esc / O    Kembali");
 }
 
 void draw(VideoContext *v, const App *a, const Inputs *in) {
     paint_begin(v);
     header(v, a, in);
     if (a) {
-        if (a->screen == USB) usb(in);
+        if (a->screen == PROFILES || a->screen == TYPE_ID) game_screen(a);
+        else if (a->screen == LAUNCH) launch_screen(a);
+        else if (a->screen == USB) usb(in);
         else {
             overview(a);
             table(a);

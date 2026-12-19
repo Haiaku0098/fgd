@@ -28,14 +28,12 @@ static int scripted(void) { return getenv("KEYS") != NULL; }
 
 FILE *__real_fopen(const char *path, const char *mode);
 FILE *__wrap_fopen(const char *path, const char *mode) {
-    for (int i = 0; i <= 1; ++i) {
-        char name[24], full[100];
-        snprintf(name, sizeof(name), "km_map%d.bin", i);
-        snprintf(full, sizeof(full), "/dev_hdd0/game/KMUSB0001/USRDIR/%s", name);
-        if (!strcmp(path, full)) {
-            if (scenario("no-save") && mode[0]=='w') return NULL;
-            return __real_fopen(name, mode);
-        }
+    const char *prefix = KM_DIR "km_";
+    if (!strncmp(path, prefix, strlen(prefix)) && strstr(path, ".bin")) {
+        const char *leaf = path+strlen(KM_DIR);
+        assert(!strchr(leaf, '/') && strstr(leaf, ".bin"));
+        if (scenario("no-save") && mode[0]=='w') return NULL;
+        return __real_fopen(leaf, mode);
     }
     if (scenario("no-log") || strcmp(path, "/dev_hdd0/tmp/km_phase1.log")) return NULL;
     return __real_fopen("events.log", mode);
@@ -100,7 +98,7 @@ s32 ioKbRead(u32 p, KbData *k) {
         if (code >= 0xe0 && code <= 0xe7) k->mkey._KbMkeyU.mkeys = 1u << (code-0xe0);
         else k->keycode[0] = code;
         if (code == 0xfc || code == 0xfd) {
-            k->mkey._KbMkeyU.mkeys = 1;
+            k->mkey._KbMkeyU.mkeys = 2;
             k->nb_keycode = 3;
             k->keycode[0] = KB_RAWKEY_W;
             k->keycode[1] = code == 0xfc ? KB_RAWKEY_S : KB_RAWKEY_D;
@@ -287,9 +285,31 @@ int __real_app_frame(App *a, const Inputs *in, int paused);
 int __wrap_app_frame(App *a, const Inputs *in, int paused) {
     int quit = __real_app_frame(a, in, paused);
     printf("menu %u screen%d row%d group%d\n", flips, a->screen, a->selected, a->category);
+    printf("track %u id=%s mode=%d custom=%d\n", flips, a->title, a->driving, a->dedicated);
     const Pad *p = &a->pad;
     printf("state %u X%d L3%d R2%d L%u,%u R%u,%u key%02x M%d gain%d inv%d\n", flips,
            p->down[CROSS], p->down[L3], p->down[R2], p->lx, p->ly, p->rx, p->ry,
            a->profile.key[CROSS], a->profile.mouse[CROSS], a->profile.gain, a->profile.invert);
     return quit;
+}
+
+
+int test_local_webman(const char *path, char *out, unsigned capacity) {
+    static int loaded;
+    if (!strcmp(path, "/vshplugin.ps3mapi")) {
+        if (scenario("wm-off")) return 0;
+        if (scenario("wm-full")) {
+            snprintf(out, capacity, "<table>VSH Plugins<input name=\"unload_slot\" type=\"hidden\" value=\"6\"></table>");
+            return 1;
+        }
+        if (scenario("wm-already")) loaded = 1;
+    } else {
+        assert(!loaded && scenario("wm-ok"));
+        assert(!strcmp(path, "/vshplugin.ps3mapi?load_slot=4&prx=" KM_DIR "km_mapper.sprx"));
+        loaded = 1;
+        puts("webMAN load request");
+    }
+    snprintf(out, capacity, "<table>VSH Plugins%s<datalist>km_mapper.sprx</datalist></table>",
+             loaded ? ">km_mapper<" : "<input name=\"load_slot\" type=\"hidden\" value=\"4\">");
+    return 1;
 }

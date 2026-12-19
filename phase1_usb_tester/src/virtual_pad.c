@@ -73,6 +73,8 @@ void virtual_send(VirtualPad *v, const Pad *pad) {
     unsigned rc = ioPadLddDataInsert(v->handle, &sent);
     if (rc) { failed(v, "insert", rc); return; }
 
+    /* The XMB worker must never consume a report intended for a game. */
+#ifndef KM_VSH
     /* Registration and insertion alone do not prove delivery. Wait for a
        non-neutral report to actually match on the assigned port. */
     padData received = {0};
@@ -86,4 +88,5 @@ void virtual_send(VirtualPad *v, const Pad *pad) {
         v->verified = 1;
         log_event("LDD non-neutral readback OK");
     }
+#endif
 }

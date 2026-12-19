@@ -1,0 +1,106 @@
+/* Resident XMB module. Only reads public game metadata and controller APIs. */
+#include <stdio.h>
+#include <stdarg.h>
+#include <string.h>
+#include <sys/moduleexport.h>
+#include <sys/file.h>
+#include <sys/systime.h>
+#include <vsh/vsh.h>
+#include <vsh/plugin.h>
+#include "session.h"
+#include "diagnostics.h"
+
+SYS_MODULE_INFO(km_mapper, SYS_MODULE_ATTR_EXCLUSIVE_LOAD, 1, 20);
+SYS_MODULE_START(km_start);
+SYS_MODULE_STOP(km_stop);
+
+static vsh_plugin_thread worker;
+static Session game;
+
+int km_read(const char *path, void *buf, unsigned size) {
+    s32 fd;
+    if (sysLv2FsOpen(path, SYS_O_RDONLY, &fd, 0, NULL, 0)) return 0;
+    sysFSStat info;
+    u64 count = 0;
+    int ok = sysLv2FsFStat(fd, &info) == 0 && info.st_size == size &&
+             sysLv2FsRead(fd, buf, size, &count) == 0 && count == size;
+    sysLv2FsClose(fd);
+    return ok ? 1 : -1;
+}
+
+static int write_file(const char *path, const void *buf, unsigned size, int flags) {
+    s32 fd;
+    u64 count = 0;
+    if (sysLv2FsOpen(path, SYS_O_WRONLY | SYS_O_CREAT | flags, &fd, 0666, NULL, 0)) return 0;
+    int ok = sysLv2FsWrite(fd, buf, size, &count) == 0 && count == size;
+    return sysLv2FsClose(fd) == 0 && ok;
+}
+
+int km_write(const char *path, const void *buf, unsigned size) {
+    return write_file(path, buf, size, SYS_O_TRUNC);
+}
+
+void log_event(const char *format, ...) {
+    /* Bound the diagnostics per load. No keystrokes or mouse coordinates. */
+    static unsigned lines;
+    if (lines >= 256) return;
+    char msg[192];
+    va_list ap;
+    va_start(ap, format);
+    vsnprintf(msg, sizeof(msg)-1, format, ap);
+    va_end(ap);
+    msg[sizeof(msg)-2] = 0;
+    unsigned len = strlen(msg);
+    msg[len++] = '\n';
+    write_file(KM_LOG, msg, len, lines++ ? SYS_O_APPEND : SYS_O_TRUNC);
+}
+
+void game_notice(const char *message) { vshNotify(message); }
+
+int game_title(TitleId title) {
+    /* game_plugin interface 1, gameInfo (Mysis game_plugin.h, entry 8).
+       Convert its 32-bit function descriptor to PSL1GHT's ELFv1 form. */
+    u32 view = paf_view_find("game_plugin");
+    if (!view) return 0;
+    const u32 *api = (const u32 *)(uintptr_t)paf_plugin_get_interface(view, 1);
+    if (!api || !api[8] || (api[8] & 3)) return 0;
+    const opd32 *info = (const opd32 *)(uintptr_t)api[8];
+    if (!info->func || !info->rtoc || (info->func & 3)) return 0;
+    opd64 descriptor = { (void *)(uintptr_t)info->func, (void *)(uintptr_t)info->rtoc, 0 };
+    typedef int (*GameInfo)(void *);
+    uint8_t data[0x120] __attribute__((aligned(16))) = {0};
+    ((GameInfo)(void *)&descriptor)(data);
+    if (data[13] && data[13] != ' ') return 0;
+    memcpy(title, data+4, 9);
+    title[9] = 0;
+    return 1;
+}
+
+static void run(vsh_plugin_thread *t) {
+    for (int i = 0; i < 20 && !vshPluginShouldStop(t); ++i) sysUsleep(100000);
+    if (vshPluginShouldStop(t)) return;
+    log_event("KM Mapper VSH v" KM_VERSION " started");
+    game_notice("KM Mapper v" KM_VERSION " siap | Buka game PS3");
+    while (!vshPluginShouldStop(t)) {
+        u32 pid = vshmain_get_running_mode() == VSH_RUNNING_GAME ?
+                  vshmain_get_game_process_id() : 0;
+        int ms = session_step(&game, pid);
+        sysUsleep(ms*1000);
+    }
+    session_stop(&game);
+    log_event("Plugin stopped");
+}
+
+int km_start(size_t args, void *argp) {
+    (void)args;
+    (void)argp;
+    return vshPluginThreadStart(&worker, run, 1100, 0x8000, "km_mapper") ?
+           SYS_PRX_NO_RESIDENT : SYS_PRX_RESIDENT;
+}
+
+int km_stop(size_t args, void *argp) {
+    (void)args;
+    (void)argp;
+    vshPluginThreadStop(&worker);
+    return SYS_PRX_STOP_OK;
+}

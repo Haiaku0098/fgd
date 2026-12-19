@@ -10,16 +10,30 @@ const char *const action_name[ACTIONS] = {
     "Analog R / Atas", "Analog R / Kiri", "Analog R / Bawah", "Analog R / Kanan"
 };
 
+/* GTA V PC-style presets. Both use IJKL when there is no mouse. */
 const Profile defaults = {
     .key = {
-        KEY_CTRL, KB_RAWKEY_C, KB_RAWKEY_R, KB_RAWKEY_E,
-        KB_RAWKEY_Q, KB_RAWKEY_F, KB_RAWKEY_Z, KB_RAWKEY_X,
-        KEY_SHIFT, KB_RAWKEY_V, KB_RAWKEY_ENTER, KB_RAWKEY_TAB,
-        KB_RAWKEY_UP_ARROW, KB_RAWKEY_LEFT_ARROW, KB_RAWKEY_DOWN_ARROW, KB_RAWKEY_RIGHT_ARROW,
+        KEY_SHIFT, KB_RAWKEY_R, KB_RAWKEY_SPACE, KB_RAWKEY_F,
+        KB_RAWKEY_TAB, KB_RAWKEY_Q, KB_RAWKEY_Z, KB_RAWKEY_X,
+        KEY_CTRL, KB_RAWKEY_C, KB_RAWKEY_P, KB_RAWKEY_V,
+        KB_RAWKEY_UP_ARROW, KB_RAWKEY_LEFT_ARROW, KEY_ALT, KB_RAWKEY_E,
         KB_RAWKEY_W, KB_RAWKEY_A, KB_RAWKEY_S, KB_RAWKEY_D,
         KB_RAWKEY_I, KB_RAWKEY_J, KB_RAWKEY_K, KB_RAWKEY_L
     },
     .mouse = { [R2] = 1, [L2] = 2, [R3] = 3 },
+    .gain = 8
+};
+
+const Profile driving_defaults = {
+    .key = {
+        KEY_SHIFT, KB_RAWKEY_R, KB_RAWKEY_TAB, KB_RAWKEY_F,
+        KB_RAWKEY_Q, KB_RAWKEY_SPACE, KB_RAWKEY_S, KB_RAWKEY_W,
+        KB_RAWKEY_E, KB_RAWKEY_C, KB_RAWKEY_P, KB_RAWKEY_V,
+        KB_RAWKEY_UP_ARROW, KB_RAWKEY_LEFT_ARROW, KEY_ALT, KB_RAWKEY_RIGHT_ARROW,
+        0, KB_RAWKEY_A, 0, KB_RAWKEY_D,
+        KB_RAWKEY_I, KB_RAWKEY_J, KB_RAWKEY_K, KB_RAWKEY_L
+    },
+    .mouse = { [CROSS] = 1, [L1] = 2, [R3] = 3 },
     .gain = 8
 };
 

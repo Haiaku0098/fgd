@@ -16,6 +16,7 @@ typedef struct {
     uint32_t kb_packets, mouse_packets;
 } Inputs;
 
+int keyboard_report(Inputs *in, int port);
 void inputs_init(Inputs *in);
 void inputs_poll(Inputs *in, int virtual_port);
 void inputs_end(const Inputs *in);

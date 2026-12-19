@@ -2,17 +2,13 @@
 #include <stdio.h>
 #include <string.h>
 
-/* Keep the previous copy intact if power is lost during a write. Only
-   fixed-width byte fields go on disk, shared by the PPU and host tests. */
-#define DIR "/dev_hdd0/game/KMUSB0001/USRDIR/"
-static const char *const paths[] = { DIR "km_map0.bin", DIR "km_map1.bin" };
+/* Original 58-byte KMP1 record, including both v1.10 global files. */
 typedef struct {
     uint8_t magic[4], generation;
     Profile data;
     uint8_t check;
 } Record;
-static int current = -1;
-static uint8_t generation;
+typedef char verify_kmp1_size[sizeof(Record) == 58 ? 1 : -1];
 
 static uint8_t checksum(const Record *r) {
     uint8_t sum = 0;
@@ -34,45 +30,91 @@ static int valid(const Profile *p) {
     return 1;
 }
 
-static int read_record(int index, Record *r) {
-    FILE *f = fopen(paths[index], "rb");
-    if (!f) return 0;
-    int ok = fread(r, sizeof(*r), 1, f) == 1 && fgetc(f) == EOF && !ferror(f);
-    fclose(f);
-    if (!ok || memcmp(r->magic, "KMP1", 4) || r->check != checksum(r) || !valid(&r->data))
+int title_valid(const char *id) {
+    if (!id) return 0;
+    for (int i = 0; i < 9; ++i) {
+        if (!((id[i] >= 'A' && id[i] <= 'Z') || (id[i] >= '0' && id[i] <= '9')))
+            return 0;
+    }
+    return id[9] == 0 && strcmp(id, "KMUSB0001") != 0;
+}
+
+int title_list(TitleList *list) {
+    TitleList raw;
+    int count = 0;
+    memset(list, 0, sizeof(*list));
+    if (km_read(KM_DIR "km_titles.bin", &raw, sizeof(raw)) == 1) {
+        for (int i = 0; i < KM_HISTORY; ++i)
+            if (title_valid(raw.ids[i])) memcpy(list->ids[count++], raw.ids[i], sizeof(TitleId));
+    }
+    return count;
+}
+
+void remember_title(const char *id) {
+    if (!title_valid(id)) return;
+    TitleList list;
+    int count = title_list(&list), at = 0;
+    while (at < count && strcmp(list.ids[at], id)) ++at;
+    if (!at && count) return;
+    if (at == KM_HISTORY) --at;
+    for (int i = at; i > 0; --i) memcpy(list.ids[i], list.ids[i-1], sizeof(TitleId));
+    memcpy(list.ids[0], id, sizeof(TitleId));
+    km_write(KM_DIR "km_titles.bin", &list, sizeof(list));
+}
+
+static void filename(char path[96], const char *id, int driving, int slot) {
+    snprintf(path, 96, KM_DIR "km_%s%s%s%d.bin", id, id[0] ? "_" : "",
+             driving ? "car" : "map", slot);
+}
+
+static int read_record(const char *id, int driving, int slot, Record *r) {
+    char path[96];
+    filename(path, id, driving, slot);
+    int result = km_read(path, r, sizeof(*r));
+    if (result != 1) return result;
+    if (memcmp(r->magic, "KMP1", 4) || r->check != checksum(r) || !valid(&r->data))
         return -1;
     return 1;
 }
 
-int load_profile(Profile *p) {
+/* Determine the current slot per title and mode, including generation rollover. */
+static int newest(const char *id, int driving, Record *out, int *slot) {
     Record a, b;
-    int first = read_record(0, &a), second = read_record(1, &b);
-    current = -1;
-    generation = 0;
-    *p = defaults;
+    int first = read_record(id, driving, 0, &a);
+    int second = read_record(id, driving, 1, &b);
     if (second == 1 && (first != 1 || (uint8_t)(b.generation - a.generation) == 1)) {
-        *p = b.data;
-        current = 1;
-        generation = b.generation;
+        *out = b;
+        *slot = 1;
     } else if (first == 1) {
-        *p = a.data;
-        current = 0;
-        generation = a.generation;
+        *out = a;
+        *slot = 0;
     } else return first < 0 || second < 0 ? -1 : 0;
     return 1;
 }
 
-int save_profile(const Profile *p) {
-    if (!valid(p)) return 0;
-    int next = current == 0 ? 1 : 0;
-    Record r = { {'K','M','P','1'}, (uint8_t)(generation + 1), *p, 0 }, verify;
+int load_profile(Profile *p, const char *id, int driving) {
+    *p = driving ? driving_defaults : defaults;
+    if (*id && !title_valid(id)) return -1;
+    Record r;
+    int slot;
+    int found = newest(id, driving, &r, &slot);
+    if (found == 1) *p = r.data;
+    else if (*id && newest("", driving, &r, &slot) == 1) *p = r.data;
+    return found;
+}
+
+int save_profile(const Profile *p, const char *id, int driving) {
+    if (!valid(p) || (*id && !title_valid(id))) return 0;
+    Record old, verify;
+    int slot = 1;
+    int exists = newest(id, driving, &old, &slot);
+    uint8_t generation = exists == 1 ? (uint8_t)(old.generation + 1) : 1;
+    Record r = { {'K','M','P','1'}, generation, *p, 0 };
     r.check = checksum(&r);
-    FILE *f = fopen(paths[next], "wb");
-    if (!f) return 0;
-    int ok = fwrite(&r, sizeof(r), 1, f) == 1;
-    if (fclose(f) || !ok || read_record(next, &verify) != 1 || memcmp(&r, &verify, sizeof(r)))
-        return 0;
-    current = next;
-    generation = r.generation;
+    char path[96];
+    filename(path, id, driving, 1-slot);
+    if (!km_write(path, &r, sizeof(r)) || read_record(id, driving, 1-slot, &verify) != 1 ||
+        memcmp(&r, &verify, sizeof(r))) return 0;
+    if (*id) remember_title(id);
     return 1;
 }

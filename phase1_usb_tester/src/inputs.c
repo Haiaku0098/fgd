@@ -8,6 +8,7 @@
 
 #define MAX_PORTS 7
 
+#ifndef KM_VSH
 static void decode_hid_key(uint16_t raw_code, char *out_buf, size_t buf_size) {
     uint8_t code = (uint8_t)(raw_code & 0xFF);
 
@@ -51,11 +52,43 @@ static int first_port(const uint8_t *status) {
     return -1;
 }
 
+#endif
+
 static void release_keys(Inputs *in) {
     memset(in->keys, 0, sizeof(in->keys));
     in->modifiers = 0;
 }
 
+int keyboard_report(Inputs *in, int port) {
+    KbData data = {0};
+    if (ioKbRead(port, &data) || data.nb_keycode < 0 || data.nb_keycode > MAX_KEYCODES) {
+        release_keys(in);
+        return 0;
+    }
+    /* In PACKET mode a report replaces the whole chord. A NO_EVENT
+       report releases the last key. A zero count means no new report. */
+    if (data.nb_keycode > 0) {
+        ++in->kb_packets;
+        release_keys(in);
+        for (int i = 0; i < data.nb_keycode; ++i) {
+            unsigned key = data.keycode[i];
+            if (!key) continue;
+            if (key < 4) { release_keys(in); return 0; } /* HID rollover */
+            if (key >= 0xe0) continue;
+            in->keys[key] = 1;
+#ifndef KM_VSH
+            decode_hid_key(key, in->last_key, sizeof(in->last_key));
+#endif
+        }
+    }
+    /* A modifier alone can be reported without a regular key. */
+    in->modifiers = (uint8_t)data.mkey._KbMkeyU.mkeys;
+    for (unsigned i = 0; i < 8; ++i)
+        in->keys[0xe0 + i] = !!(in->modifiers & (1u << i));
+    return 1;
+}
+
+#ifndef KM_VSH
 static void poll_keyboard(Inputs *in) {
     KbInfo info = {0};
     int port = !ioKbGetInfo(&info) && !(info.info & 1) ? first_port(info.status) : -1;
@@ -74,29 +107,7 @@ static void poll_keyboard(Inputs *in) {
         }
     }
     if (port < 0 || !in->kb_mode_ok) return;
-    KbData data = {0};
-    if (ioKbRead(port, &data) || data.nb_keycode < 0 || data.nb_keycode > MAX_KEYCODES) {
-        release_keys(in);
-        return;
-    }
-    /* In PACKET mode a report replaces the whole chord. A NO_EVENT
-       report releases the last key. A zero count means no new report. */
-    if (data.nb_keycode > 0) {
-        ++in->kb_packets;
-        release_keys(in);
-        for (int i = 0; i < data.nb_keycode; ++i) {
-            unsigned key = data.keycode[i];
-            if (!key) continue;
-            if (key < 4) { release_keys(in); return; } /* HID rollover */
-            if (key >= 0xe0) continue;
-            in->keys[key] = 1;
-            decode_hid_key(key, in->last_key, sizeof(in->last_key));
-        }
-    }
-    /* A modifier alone can be reported without a regular key. */
-    in->modifiers = (uint8_t)data.mkey._KbMkeyU.mkeys;
-    for (unsigned i = 0; i < 8; ++i)
-        in->keys[0xe0 + i] = !!(in->modifiers & (1u << i));
+    if (!keyboard_report(in, port)) return;
     if (!in->keys[KB_RAWKEY_ESCAPE]) in->esc_armed = 1;
     if (!in->esc_armed) in->keys[KB_RAWKEY_ESCAPE] = 0;
 }
@@ -160,3 +171,4 @@ void inputs_end(const Inputs *in) {
     if (!in->mouse_init) ioMouseEnd();
     if (!in->kb_init) ioKbEnd();
 }
+#endif

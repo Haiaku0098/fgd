@@ -1,55 +1,86 @@
-# PS3 K&M Mapper v1.10
+# PS3 K&M Mapper v1.20
 
-Pilih fungsi DualShock 3 di layar, lalu tentukan sendiri tombol keyboard atau klik mouse yang memicunya. Misalnya, pilih **Cross (X)** dan tekan **Spasi**. Saat Spasi ditekan di layar uji, tombol X menyala. Diagram juga menunjukkan gerakan kedua analog.
-
-Versi ini menjalankan pemetaan dan uji stik virtual selama aplikasi terbuka. Setelah aplikasi ditutup, stik virtual dilepas. Belum ada plugin latar belakang untuk mengendalikan game lain. Tombol PS tetap milik sistem.
+Mapper keyboard dan mouse untuk PS3 CFW, dengan dua mode kontrol bergaya GTA V PC dan profil berdasarkan Title ID. Aplikasi menyertakan plugin VSH eksperimental `km_mapper.sprx`. Plugin berjalan di XMB dan mengirim input melalui API stik virtual LDD selama game PS3 aktif. Kompatibilitas input USB di latar belakang dan penerimaan stik LDD perlu diuji pada setiap konsol dan game.
 
 ## Instalasi dan uji pertama
 
-1. Unduh artefak `km_mapper_ps3` dari [Actions](https://github.com/Haiaku0098/fgd/actions/workflows/main.yml) yang berhasil, lalu ekstrak ZIP. Folder dan nama file build masih memakai `phase1_usb_tester` demi kompatibilitas.
-2. Salin `phase1_usb_tester.pkg` ke direktori utama flashdisk FAT32. Di XMB pilih **Package Manager → Install Package Files → Standard**. Paket dengan ID `KMUSB0001` memperbarui tester v1.01.
-3. Pastikan judulnya **PS3 K&M Mapper v1.10**. Sambungkan keyboard, buka aplikasi, lalu tekan Ctrl kiri. Gambar Cross (X) seharusnya menyala hijau. Mouse tidak wajib.
-4. Tekan **F1**, pilih **Cross (X)**, tekan **Enter**, lepas tombol, lalu tekan **Spasi**. Simpan dengan **F2** dan kembali dengan **Esc**. Coba Spasi, tutup dan buka lagi untuk memeriksa profil.
-5. Opsional, tekan **F5** atau **Start** pada stik fisik di layar uji. Tahan tombol yang dipetakan. Pesan **Input terbaca** hanya muncul setelah laporan non-netral yang dikirim cocok dengan hasil pembacaan port virtual melalui `ioPadGetData`. Jika muncul kode LDD, catat pesan itu beserta versi CFW. Pengeditan dan uji lokal tetap tersedia.
+1. Unduh ZIP `km_mapper_ps3` dari [GitHub Actions](https://github.com/Haiaku0098/fgd/actions/workflows/main.yml). Ekstrak dan salin `phase1_usb_tester.pkg` ke direktori utama flashdisk FAT32. Nama file internal masih memakai nama proyek lama.
+2. Instal melalui **Package Manager → Install Package Files → Standard** di XMB. Versi ini memperbarui `KMUSB0001`. Biarkan versi lama tetap terpasang saat memperbarui agar profil lama bisa dibaca. Jika sedang menjalankan plugin dari versi sebelumnya, lepas plugin dahulu.
+3. Buka **PS3 K&M Mapper v1.20**. Tekan Shift kiri dan W untuk menguji Cross dan analog kiri. Profil yang pernah disimpan di v1.10 tetap berlaku. Untuk memilih preset baru, tekan **F1 → F3 → Enter → F2 → Esc**. Menyimpan preset memperbarui profil yang sedang dipilih.
+4. Buka **F9 → Enter** dari layar uji, atau tekan **Segitiga → X** pada stik fisik. Perintah ini menggunakan layanan webMAN MOD lokal pada PS3, dengan halaman VSH Plugins di PS3MAPI. Aplikasi memilih slot kosong dan memuat plugin untuk sesi ini. Tunggu pesan **Plugin dimuat** dan notifikasi **KM Mapper v1.20 siap**.
+5. Tekan **Esc** untuk kembali, lalu **Esc** sekali lagi untuk keluar ke XMB. Buka game PS3 dan tunggu notifikasi Title ID serta nomor stik. Coba navigasi menu game dengan keyboard terlebih dahulu. Di dalam game, tekan **F11** setiap kali berganti antara berjalan dan berkendara. Mapping tidak membaca status karakter di game.
+6. Tekan **Ctrl kiri + Alt kiri + F10** untuk menjeda atau melanjutkan output dalam game. Kembali ke XMB untuk melepas stik virtual. Restart PS3 untuk menghentikan plugin sepenuhnya. Ulangi langkah aktivasi F9 setelah restart.
 
-## Mengatur profil
+### Jika F9 gagal
+
+Di browser PS3 buka `http://127.0.0.1/vshplugin.ps3mapi` saat webMAN MOD aktif. Periksa apakah `km_mapper.sprx` sudah ada. Jika belum, masukkan jalur berikut ke **slot VSH kosong** dan pilih **Load**.
+
+```text
+/dev_hdd0/game/KMUSB0001/USRDIR/km_mapper.sprx
+```
+
+Gunakan **Unload** hanya pada baris plugin ini untuk melepasnya. Aplikasi tidak mengubah `boot_plugins.txt` dan tidak perlu menyimpan daftar plugin ke startup. Saat webMAN atau layanan PS3MAPI tidak tersedia, editor serta pengujian lokal tetap berfungsi.
+
+## Profil per game
+
+Tekan **F10** atau **Select** pada layar uji. Pilih **Umum**, salah satu dari delapan ID terakhir, atau **Masukkan Title ID** untuk mengetik 9 karakter tanpa tanda hubung. Gunakan ID salinan game milikmu, karena wilayah dan edisi berbeda bisa memakai ID berbeda.
+
+- Pilih kontrol dengan panah atas atau bawah. Tekan **Enter**, lepaskan, lalu tekan tombol keyboard atau klik mouse. Jika sudah dipakai, kedua fungsi bertukar tombol.
+- **F2** menyimpan mode yang sedang dipilih. **F11** beralih ke mode lainnya. Simpan kedua mode secara terpisah jika ingin mengubah keduanya.
+- Saat memulai game, plugin membaca profil Title ID itu. Bila tidak tersedia untuk mode tersebut, plugin memakai profil Umum, kemudian preset bawaan. Setiap sesi dimulai pada mode jalan kaki.
+- Daftar ID terakhir disimpan di konsol. Profil lain tetap tersedia lewat ID manual. File di `/dev_hdd0/game/KMUSB0001/USRDIR/` memakai format KMP1. Ada dua salinan bergantian per mode, termasuk `km_map0.bin` dan `km_map1.bin` dari v1.10. Contoh nama khusus adalah `km_BLES01807_map0.bin` dan `km_BLES01807_car0.bin`.
+
+## Kontrol bawaan
+
+| Input | Jalan kaki | Kendaraan |
+| --- | --- | --- |
+| W / S | Maju / mundur | Gas / rem atau mundur |
+| A / D | Kiri / kanan | Kemudi |
+| Spasi | Lompat | Rem tangan |
+| F | Masuk kendaraan | Keluar kendaraan |
+| Shift kiri | Cross, lari | Cross |
+| Ctrl kiri | L3, mengendap | — |
+| R | Circle, isi ulang | Circle |
+| Q | R1, berlindung | L1 |
+| E | D-pad kanan | L3, klakson |
+| Tab | L1, pilihan senjata | Square |
+| Klik kanan / kiri | L2 / R2 | L1 / Cross |
+| Z / X | L2 / R2 tanpa mouse | — |
+| I J K L atau mouse | Analog kanan | Analog kanan |
+| P / V / C | Start / Select / R3 | Start / Select / R3 |
+
+Preset menerjemahkan input menjadi tombol PS3. Arti tombol tetap mengikuti pengaturan kontrol di game. Contohnya, jika game perlu menekan Cross berulang kali untuk berlari, tekan Shift berulang kali.
+
+## Pintasan lainnya
 
 | Fungsi | Keyboard | Stik fisik |
 | --- | --- | --- |
-| Masuk ke Edit mapping | F1 | X |
+| Edit dari layar uji | F1 | X |
 | Pilih baris | Panah atas / bawah | D-pad atas / bawah |
-| Ganti kategori | Panah kiri / kanan | L1 / R1 atau D-pad kiri / kanan |
-| Ubah tombol terpilih | Enter, lalu tombol baru atau klik mouse | X, lalu tombol baru atau klik mouse |
+| Ganti kategori | Panah kiri / kanan | L1 / R1 |
+| Ubah baris | Enter | X |
 | Hapus keyboard / klik mouse | Del / Backspace | — |
-| Simpan profil | F2 | Segitiga |
-| Kembalikan bawaan | F3 lalu Enter | Kotak lalu X |
-| Batal atau kembali ke layar uji | Esc | Lingkaran |
-| Buka atau tutup diagnostik USB | F4 | Lingkaran untuk kembali |
-| Uji atau lepas stik virtual | F5 | Start |
-| Keluar dari layar uji | Esc | PS → Quit Game |
+| Simpan | F2 | Segitiga |
+| Terapkan preset mode aktif | F3 lalu Enter | Kotak lalu X |
+| Batal atau kembali | Esc | Lingkaran |
+| Lihat input USB | F4 | — |
+| Uji LDD di dalam aplikasi | F5 | Start |
+| Keluar | Esc | PS → Quit Game |
 
-Setiap fungsi dapat memiliki satu tombol keyboard dan satu klik mouse sekaligus. Jika input sudah dipakai, kedua fungsi bertukar input sejenis. Ctrl, Alt dan Shift kiri serta kanan bisa diatur terpisah. Tombol yang tersedia bergantung pada kode yang dikirim perangkat melalui API keyboard PS3.
+Pada layar Edit, **- / +** mengatur sensitivitas, **F6** membalik sumbu Y, **F7 / F8** mengatur deadzone, dan **F9** memilih analog tujuan mouse. Untuk memasang Esc tekan F12 pada baris yang dituju. Jika tombol pintasan sudah dipetakan, tahan Ctrl kiri dan Alt kiri bersama pintasan pada layar uji. Jika F11 dipetakan di salah satu mode, gunakan Ctrl kiri + Alt kiri + F11 untuk berganti mode dalam game.
 
-Untuk memilih Esc sebagai tombol mapping, tekan F12 pada baris yang dipilih di menu Edit. Untuk memilih F12 sendiri, gunakan Enter lalu F12. Jika Esc, F1, F4 atau F5 sudah dipetakan, gunakan **Ctrl kiri + Alt kiri** bersama pintasan tersebut saat di layar uji.
+## Diagnosis plugin
 
-| Fungsi awal | Keyboard | Mouse |
-| --- | --- | --- |
-| Cross, Circle, Square, Triangle | Ctrl kiri, C, R, E | — |
-| L1, R1 | Q, F | — |
-| L2, R2 | Z, X | Klik kanan, klik kiri |
-| L3, R3 | Shift kiri, V | Klik tengah untuk R3 |
-| Start, Select | Enter, Tab | — |
-| D-pad | Panah | — |
-| Analog kiri, urutan atas, kiri, bawah, kanan | W, A, S, D | — |
-| Analog kanan, urutan atas, kiri, bawah, kanan | I, J, K, L | Gerakan mouse |
+- Periksa `/dev_hdd0/tmp/km_mapper.log` setelah menguji. Berkas ini mencatat pemuatan, Title ID, nomor port, status USB dan penerimaan laporan pertama oleh LDD. Isi tombol dan koordinat mouse tidak direkam.
+- **Keyboard intercepted=1** berarti sistem sedang mengambil input. Plugin menetralkan output saat itu. **First mapped report accepted by LDD** menunjukkan API menerima data. Game masih bisa mengabaikan stik virtual atau hanya menerima port tertentu.
+- Jika game tidak merespons, catat Title ID, versi Evilnat, nomor P1/P2 yang tampil dan log. Coba dengan stik fisik dipindah dari port 1 bila dibutuhkan. F5 di editor hanya menguji input lokal.
+- Plugin menggunakan metadata antarmuka XMB `game_plugin` dan API input PSL1GHT. Aplikasi tidak memasang modul ke proses game dan tidak mengubah berkas game. PS1, PS2 dan PSP berada di luar cakupan versi ini.
 
-Di menu Edit, gunakan **- / +** untuk sensitivitas 1–20, **F6** untuk membalik sumbu Y mouse, **F7 / F8** untuk deadzone 0–10 satuan gerakan per laporan, dan **F9** untuk memilih analog kanan, analog kiri atau menonaktifkan gerakan mouse. Posisi pusat analog adalah 128 pada kedua sumbu. Keyboard punya prioritas pada sumbu yang ditekan.
-
-Perubahan langsung berlaku untuk pengujian. Simpan sebelum keluar melalui XMB. Dua file bergantian menyimpan satu profil di `/dev_hdd0/game/KMUSB0001/USRDIR/km_map0.bin` dan `km_map1.bin`. Saat penulisan terputus, aplikasi dapat kembali ke salinan yang masih valid. Log diagnostik tidak menyimpan urutan tombol.
+Referensi teknis mencakup [PSL1GHT VSH](https://github.com/ps3dev/PSL1GHT/blob/280ed5d20a98c9b212e9a0a9c8f006ff1d9f18ca/PRX.md), [antarmuka gameInfo](https://github.com/aldostools/webMAN-MOD/blob/master/vsh/game_plugin.h) dan [perintah webMAN MOD](https://github.com/aldostools/webMAN-MOD/wiki/Web-Commands).
 
 ## Jika aplikasi kembali ke XMB
 
-Periksa bagian terakhir dari `km_phase1.log`. Aplikasi menambahkan catatan mulai dari penanda `=== KM Mapper v1.10 [1] main ===` ke lokasi yang bisa ditulis saat startup.
+Periksa bagian terakhir dari `km_phase1.log`. Aplikasi menambahkan catatan mulai dari penanda `=== KM Mapper v1.20 [1] main ===` ke lokasi yang bisa ditulis saat startup.
 
 - `/dev_hdd0/tmp/km_phase1.log`
 - `/dev_hdd0/game/KMUSB0001/USRDIR/km_phase1.log`
@@ -75,7 +106,7 @@ cd phase1_usb_tester
 bash build_ubuntu.sh --test
 ```
 
-Pemasangan pertama menggunakan `sudo` untuk dependensi Ubuntu dan menyimpan SDK di `~/.cache/kmusb`. Jika sudah memiliki SDK, atur `PS3DEV` dan `PSL1GHT` ke lokasi instalasinya. Untuk memaksa penggunaan SDK proyek, jalankan `env -u PS3DEV -u PSL1GHT bash build_ubuntu.sh --test`.
+Sediakan GCC, Make, curl, tar, sha256sum dan Python 3. Skrip memverifikasi SHA-256 arsip PS3DEV nightly-2026-12-18 lalu menyimpannya di `~/.cache/kmusb`. SDK ini menyertakan runtime PRX, libvsh dan make_sprx. Jika sudah memiliki SDK, atur `PS3DEV` dan `PSL1GHT` ke lokasi instalasinya. Untuk memaksa penggunaan SDK proyek, jalankan `env -u PS3DEV -u PSL1GHT bash build_ubuntu.sh --test`.
 
 File keluaran berada di `phase1_usb_tester/`. Gunakan `sha256sum -c SHA256SUMS` untuk memeriksa PKG dan SELF. File SELF terpisah tidak diperlukan untuk instalasi PKG.
 
@@ -86,3 +117,5 @@ Bila variabel `FRAMES` berisi lokasi absolut direktori yang sudah ada saat menja
 Pada SDK ini, konstruktor `init_metalock` milik newlib dan `__glob_file_init` milik PSL1GHT menggunakan prioritas yang sama. Linker harus menempatkan kode dari `-lrt -llv2` sebelum libc agar inisialisasi kunci terjadi lebih dahulu ketika daftar konstruktor dijalankan dari belakang. Urutan yang salah dapat menghentikan proses sebelum log pertama dibuat.
 
 Skrip build memeriksa urutan tersebut pada ELF. Opsi `--test` juga menjalankan simulasi input, tampilan dan kondisi gagal di komputer dengan AddressSanitizer dan UndefinedBehaviorSanitizer. Pengujian perangkat fisik tetap diperlukan untuk memastikan kompatibilitas CFW, output TV dan perangkat USB tertentu.
+
+Build menguji struktur plugin dengan `prxgen check`. Untuk simulasi di RPCS3, `build/test-session.self` adalah program uji terpisah. Program ini menyimulasikan judul dan perangkat USB, lalu memeriksa laporan stik melalui API pad emulator. Pengujian ini tidak menjalankan XMB Evilnat atau game komersial.

@@ -24,7 +24,7 @@ jobs:
           path: ~/.cache/kmusb
           key: kmusb-sdk-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('phase1_usb_tester/build_ubuntu.sh') }}
 
-      - name: Build SELF and PKG with pinned PS3DEV
+      - name: Build mapper, VSH plugin and PKG with pinned PS3DEV
         run: bash phase1_usb_tester/build_ubuntu.sh --test
 
       - name: Check PS3 binaries and package ID
@@ -35,14 +35,21 @@ jobs:
           for path in ("phase1_usb_tester.self", "build/pkg/USRDIR/EBOOT.BIN"):
               if Path(path).read_bytes()[:4] != b"SCE\0":
                   raise SystemExit("Bad SELF header: " + path)
+          plugin = Path("build/pkg/USRDIR/km_mapper.sprx").read_bytes()
+          if plugin[:4] != b"SCE\0" or len(plugin) < int.from_bytes(plugin[0x10:0x18], "big") + int.from_bytes(plugin[0x18:0x20], "big"):
+              raise SystemExit("Invalid or truncated VSH module")
           pkg = Path("phase1_usb_tester.pkg").read_bytes()
           if pkg[:4] != b"\x7fPKG" or pkg[0x30:0x54] != b"UP0001-KMUSB0001_00-0000000000000000":
               raise SystemExit("Bad PKG header or content ID")
           if int.from_bytes(pkg[0x18:0x20], "big") != len(pkg):
               raise SystemExit("Truncated PKG")
-          print("Verified SELF, EBOOT and PKG headers,", len(pkg), "bytes")
+          print("Verified SELF, EBOOT, VSH and PKG headers,", len(pkg), "bytes")
           PY
           sha256sum -c SHA256SUMS
+          mkdir -p build/check
+          cd build/check
+          "$HOME/.cache/kmusb/nightly-2026-12-18/ps3dev/bin/pkg" -x ../../phase1_usb_tester.pkg
+          cmp ../km_mapper.sprx UP0001-KMUSB0001_00-0000000000000000/USRDIR/km_mapper.sprx
 
       - name: Upload PS3 PKG
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -23,15 +23,25 @@ typedef struct {
 } Pad;
 
 extern const char *const action_name[ACTIONS];
-extern const Profile defaults;
+extern const Profile defaults, driving_defaults;
 int bindable(unsigned key);
 int bind_input(uint8_t bindings[ACTIONS], int action, uint8_t value);
 void map_pad(Pad *pad, const Profile *profile, const Inputs *in);
 void neutral_pad(Pad *pad);
 const char *key_name(unsigned key, char text[8]);
 
-/* Missing profile = 0, valid = 1, invalid = -1. */
-int load_profile(Profile *profile);
-int save_profile(const Profile *profile);
+#define KM_DIR "/dev_hdd0/game/KMUSB0001/USRDIR/"
+#define KM_LOG "/dev_hdd0/tmp/km_mapper.log"
+#define KM_HISTORY 8
+typedef char TitleId[10];
+typedef struct { TitleId ids[KM_HISTORY]; } TitleList;
+int title_valid(const char *id);
+int title_list(TitleList *list);
+void remember_title(const char *id);
+/* Fall back to global and then the PC defaults if no dedicated profile exists. */
+int load_profile(Profile *profile, const char *id, int driving);
+int save_profile(const Profile *profile, const char *id, int driving);
+int km_read(const char *path, void *buf, unsigned size);
+int km_write(const char *path, const void *buf, unsigned size);
 
 #endif

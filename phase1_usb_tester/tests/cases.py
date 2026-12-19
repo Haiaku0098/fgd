@@ -54,7 +54,7 @@ count = len(success) + len(errors)
 def script(case, keys, *want, at=0, reject=(), keep=False):
     global count
     if not keep:
-        for old in Path(".").glob("km_map?.bin"):
+        for old in Path(".").glob("km_*.bin"):
             old.unlink()
     path = Path("events.log")
     path.write_text("")
@@ -83,13 +83,13 @@ script("newest", "2c", "state 1 X0", "key00", keep=True)
 Path("km_map1.bin").write_bytes(b"broken")
 script("fallback-profile", "2c", "Mapper profile=1", "state 1 X1", keep=True)
 Path("km_map0.bin").write_bytes(bytes(58))
-script("corrupt", "e0", "Mapper profile=-1", "Profil rusak", "state 1 X1", keep=True)
+script("corrupt", "e1", "Mapper profile=-1", "Profil rusak", "state 1 X1", keep=True)
 script("no-save", "3a 00 4c 00 3b", "Gagal menyimpan", "Belum disimpan")
-script("cancel", "00 3a 00 28 28 00 29 00 3a 00 e0", "menu 5 screen3",
+script("cancel", "00 3a 00 28 28 00 29 00 3a 00 e1", "menu 5 screen3",
        "menu 7 screen2", "state 11 X1", reject=["Belum disimpan"], at=6)
-script("swap", "3a 00 28 00 06 00 3a 00 06 00 e0", "Ditukar dengan Circle", "state 9 X1", "state 11 X0")
-script("modifier", "3a 00 28 00 e5 00 3a 00 e5 00 e1", "R Shift", "state 9 X1", "state 11 X0 L31")
-script("capture-enter", "3a 00 28 00 28 00 3a 00 28", "state 9 X1", "Ditukar dengan Start")
+script("swap", "3a 00 28 00 15 00 3a 00 15 00 e1", "Ditukar dengan Circle", "state 9 X1", "state 11 X0")
+script("modifier", "3a 00 28 00 e5 00 3a 00 e5 00 e0", "R Shift", "state 9 X1", "state 11 X0 L31")
+script("capture-enter", "3a 00 28 00 28 00 3a 00 28", "state 9 X1", "key28")
 script("capture-f1", "3a 00 28 00 3a 00 3a 00 3a 00 fe", "state 9 X1", "menu 11 screen2")
 script("capture-esc", "00 3a 00 45 00 3a 00 29", "state 8 X1", "Esc dipasang")
 script("analog", "3a 00 4f 00 52 00 28 00 2c 00 3a 00 2c",
@@ -97,7 +97,7 @@ script("analog", "3a 00 4f 00 52 00 28 00 2c 00 3a 00 2c",
 script("categories", "3a 00 50 00 50 00 51 00 50 00 50",
        "row0 group3", "row12 group2", "row13 group2", "row16 group1", "row0 group0")
 script("settings", "3a 00 2e 00 3f 00 41 00 42 00 3b", "gain9 inv1", "Deadzone   1", "Analog kiri")
-script("reset", "3a 00 4c 00 3c 00 29 00 3c 00 28 00 3a 00 e0",
+script("reset", "3a 00 4c 00 3c 00 29 00 3c 00 28 00 3a 00 e1",
        "menu 5 screen4", "menu 7 screen2", "Profil bawaan diterapkan", "state 15 X1")
 script("quit-dirty", "3a 00 4c 00 3a 00 29 00 4c", "Perubahan belum disimpan", "Exit requested by ESC")
 script("click", "00 3a 00 28 00 00 00 3a 00 00", "Ditukar dengan R2", "M1", "state 10 X1 L30 R20")
@@ -111,7 +111,7 @@ script("mouse-hold", "00 00 00", "state 1 X0 L30 R21 L128,128 R168,112",
        "state 2 X0 L30 R21 L128,128 R128,128", "state 3 X0 L30 R20")
 script("physical", "00 00 00 00 00 2c 00 00 00 00 00 2c 00 2c",
        "menu 4 screen3", "Profil tersimpan", "state 12 X1", "send 14 00/40", "Input terbaca", at=8)
-script("pad", "00 3e e0 00 0d 1a 00 3a 00 3a 00 3e",
+script("pad", "00 3e e1 00 0d 1a 00 3a 00 3a 00 3e",
        "send 3 00/40 R128,128 L128,128", "send 5 00/00 R0,128", "send 6 00/00 R128,128 L128,0",
        "send 8 00/00 R128,128 L128,128", "LDD non-neutral readback OK", "pad ended", at=3)
 script("chord", "3e 00 fd fc 00", "send 3 00/40 R255,128 L255,0", "send 4 00/40 R255,128 L128,128",
@@ -119,9 +119,34 @@ script("chord", "3e 00 fd fc 00", "send 3 00/40 R255,128 L255,0", "send 4 00/40 
 script("mouse-limit", "3e 00", "send 1 00/00 R255,0 L128,128")
 script("mouse-map", "3a 00 3f 00 42 00 3a 00 00 3a 00 41 00 41 00 41 00 3a 00 00",
        "state 9 X0 L30 R20 L144,136 R128,128", "state 20 X0 L30 R20 L128,128 R128,128")
-script("overlay", "3e 00 e0 e0 e0 00 e0", "send 3 00/40", "send 4 00/00", "send 5 00/00", "send 7 00/40")
+script("overlay", "3e 00 e1 e1 e1 00 e1", "send 3 00/40", "send 4 00/00", "send 5 00/00", "send 7 00/40")
 for case, msg in (("pad-init", "LDD init"), ("pad-register", "LDD register"),
                   ("pad-port", "LDD port"), ("pad-insert", "LDD insert"),
                   ("pad-read", "Gagal baca"), ("pad-mismatch", "Tahan tombol")):
-    script(case, "00 3e e0 00", msg, "state 3 X1", reject=["Input terbaca", "readback OK"])
+    script(case, "00 3e e1 00", msg, "state 3 X1", reject=["Input terbaca", "readback OK"])
+script("gta-foot", "3e 00 e1 2c 09 15 14 2b e0 1a 0d",
+       "send 3 00/40", "send 4 00/80", "send 5 00/10", "send 6 00/20",
+       "send 7 00/08", "send 8 00/04", "send 9 02/00", "send 10 00/00 R128,128 L128,0", at=2)
+script("gta-car", "3e 00 44 00 1a 16 04 07 2c 08 00 44 00 1a",
+       "send 5 00/02", "send 6 00/01", "send 7 00/00 R128,128 L0,128",
+       "send 8 00/00 R128,128 L255,128", "send 9 00/08", "send 10 02/00",
+       "send 14 00/00 R128,128 L128,0", at=5)
+# BLES01807, no dashes. Save button A for Cross for this ID only.
+pick = "43 00 51 00 28 00 05 0f 08 16 27 1e 25 27 24 00 28 00 "
+script("per-title", pick+"28 00 04 00 3b 00 3a 00 04",
+       "track 17 id=BLES01807 mode=0 custom=0", "track 23 id=BLES01807 mode=0 custom=1",
+       "state 27 X1", at=23)
+script("recents", "43 00 51 00 51 00 28 00 3a 00 04", "track 1 id= mode=0 custom=0",
+       "track 7 id=BLES01807 mode=0 custom=1", "state 11 X1", at=6, keep=True)
+script("save-car", pick+"44 00 28 00 05 00 3b 00 44 00 3a 00 04",
+       "track 25 id=BLES01807 mode=1 custom=1", "state 31 X1", keep=True)
+script("load-car", pick+"44 00 3a 00 05", "track 19 id=BLES01807 mode=1 custom=1",
+       "state 23 X1", keep=True)
+script("reject-id", "43 00 51 00 28 00 08 00 28", "Title ID harus 9", "menu 9 screen7")
+script("dirty-switch", "3a 00 4c 00 44 00 43", "Simpan dulu", "menu 7 screen2")
+script("wm-ok", "42 00 28 00 28 00 29", "Plugin dimuat", "webMAN load request", "menu 7 screen0", at=2)
+script("wm-full", "42 00 28 00", "Slot kosong tidak terdeteksi", reject=["webMAN load request"])
+script("wm-off", "42 00 28 00", "webMAN tidak merespons", reject=["webMAN load request"])
+script("wm-already", "42 00 28 00", "Plugin sudah dimuat", reject=["webMAN load request"])
+script("wm-cancel", "42 00 29 00", "menu 3 screen0", reject=["webMAN load request"])
 print(count, "host tests passed")

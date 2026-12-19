@@ -7,12 +7,12 @@ endif
 include $(PSL1GHT)/ppu_rules
 
 TARGET     := phase1_usb_tester
-VERSION    := 1.10
+VERSION    := 1.20
 TITLE      := PS3 K&M Mapper v$(VERSION)
 APPID      := KMUSB0001
 CONTENTID  := UP0001-$(APPID)_00-0000000000000000
 ICON0      := $(CURDIR)/pkg/ICON0.PNG
-PKGFILES   := $(CURDIR)/data
+PKGFILES   := $(CURDIR)/build/assets
 BUILD      := build
 SFOXML     := $(CURDIR)/$(BUILD)/sfo.xml
 OUTPUT     := $(CURDIR)/$(TARGET)
@@ -22,7 +22,7 @@ LDFLAGS    := $(MACHDEP) -Wl,-Map,$(BUILD)/$(TARGET).map
 # Link PSL1GHT runtime before the compiler adds libc. Both use constructor
 # priority 105. Reverse .ctors execution must initialize newlib's lock before
 # globfile.o calls strdup(), otherwise the process aborts before main().
-LIBS       := -lrsx -lgcm_sys -lsysutil -lio -lm -lrt -llv2
+LIBS       := -lrsx -lgcm_sys -lsysutil -lio -lnet -lsysmodule -lm -lrt -llv2
 OFILES     := $(patsubst src/%.c,$(BUILD)/%.o,$(wildcard src/*.c))
 
 .PHONY: all clean pkg self
@@ -44,7 +44,14 @@ $(OUTPUT).elf: $(OFILES)
 $(SFOXML): $(PS3DEV)/bin/sfo.xml Makefile | $(BUILD)
 	@sed 's/01\.00/0$(VERSION)/g' "$<" > "$@"
 
-$(OUTPUT).pkg: $(ICON0) $(SFOXML) data/USRDIR/FONT-LICENSE.txt
+$(PKGFILES)/USRDIR/km_mapper.sprx: plugin/Makefile $(wildcard plugin/*.c plugin/*.h include/*.h) \
+        src/mapper.c src/inputs.c src/profile.c src/virtual_pad.c data/USRDIR/FONT-LICENSE.txt
+	@$(MAKE) -C plugin
+	@mkdir -p $(@D)
+	@cp build/km_mapper.sprx $@
+	@cp data/USRDIR/FONT-LICENSE.txt $(@D)/
+
+$(OUTPUT).pkg: $(ICON0) $(SFOXML) $(PKGFILES)/USRDIR/km_mapper.sprx
 
 clean:
 	@rm -rf $(BUILD) $(OUTPUT).elf $(OUTPUT).self $(OUTPUT).fake.self \
