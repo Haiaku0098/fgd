@@ -35,6 +35,16 @@ make clean
 make pkg
 python3 tests/check_startup.py "$name"
 prxgen check build/km_mapper.prx
+make -C plugin PORTABLE=1
+prxgen check build/km_hid.prx
+ppu-nm build/km_hid.prx.elf > build/km_hid.symbols
+if grep -Fq "'sys_fs'" build/km_hid.prx.check ||
+   grep -Eq ' (km_read|km_write|ioKbRead|ioMouseGetData)$' build/km_hid.symbols ||
+   grep -aFq '/dev_hdd0/' build/km_hid.prx; then
+    echo "Unexpected file or regular keyboard/mouse dependency in standalone HID test" >&2
+    exit 1
+fi
+cp build/km_hid.sprx "build/KM-HID-${name#KMUSB0001-}.sprx"
 cmp build/km_mapper.sprx build/pkg/USRDIR/km_mapper.sprx
 if [[ "${1:-}" == --test ]]; then
     bash tests/run.sh

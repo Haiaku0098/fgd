@@ -597,6 +597,77 @@ static void test_hid(void) {
 #endif
 }
 
+static void test_portable(void) {
+    int prior = reads;
+    Session s;
+    portable_begin(&s);
+    assert(portable_step(&s, 0) > 0 && !s.active && !driver);
+    s.start_us = sysGetSystemTime() - 120000001;
+    assert(!portable_step(&s, 0) && !driver && s.disabled);
+    strcpy(title, "BLES01976");
+    portable_begin(&s);
+    assert(!portable_step(&s, 70) && !s.active && !driver);
+    strcpy(title, KM_TEST_ID);
+    assert(!portable_step(&s, 71) && !s.active);
+    portable_begin(&s);
+    assert(portable_step(&s, 72));
+    assert(!portable_step(&s, 73) && !s.active);
+#ifndef __PPU__
+    assigned = 1;
+    portable_begin(&s);
+    assert(portable_step(&s, 74));
+    assert(!portable_step(&s, 74) && !driver && !registered);
+    assigned = 0;
+#else
+    simulate_player_one = 1;
+#endif
+    portable_begin(&s);
+    assert(portable_step(&s, 75) && !s.active);
+    assert(portable_step(&s, 75) && s.active && !driver);
+    s.hid_start = sysGetSystemTime() - 2000000;
+    loaded_views = VIEW_DIALOG;
+    assert(portable_step(&s, 75) && driver && s.hid_state == HID_WAIT);
+    assert(driver->attach(9) == 0);
+    memset(packet, 0, sizeof(packet));
+    for (int n = 0; n < 4; ++n) assert(portable_step(&s, 75));
+    assert(s.hid_state == HID_READY);
+    packet[2] = KB_RAWKEY_W;
+    for (int n = 0; n < 2; ++n) assert(portable_step(&s, 75));
+    assert(s.hid_state == HID_MOVED);
+#ifdef __PPU__
+    int port = __real_ioPadLddGetPortNo(s.output.handle);
+    padData out = {0};
+    assert(port >= 0 && !ioPadGetData(port, &out) && out.len >= 8 && out.button[7] == 0);
+#else
+    assert(last.button[7] == 0);
+#endif
+    packet[2] = 0;
+    for (int n = 0; n < 2; ++n) assert(portable_step(&s, 75));
+#ifdef __PPU__
+    assert(!ioPadGetData(port, &out) && out.len >= 8 && out.button[7] == 128);
+#else
+    assert(last.button[7] == 128);
+#endif
+    loaded_views = VIEW_OSK;
+    assert(!portable_step(&s, 75) && !driver && !s.active && s.disabled);
+    loaded_views = 0;
+    assert(!portable_step(&s, 76) && !driver);
+    portable_stop(&s);
+    portable_begin(&s);
+    assert(portable_step(&s, 77) && portable_step(&s, 77));
+    s.hid_start = sysGetSystemTime() - 2000000;
+    assert(portable_step(&s, 77) && driver);
+    assert(!portable_step(&s, 0) && !driver && s.disabled && hid_can_unload());
+    assert(reads == prior);
+#ifdef __PPU__
+    simulate_player_one = 0;
+#else
+    assert(!registered && registrations == unregistrations);
+    puts("PASS portable P1 HID, idle expiry, wrong title, P2, WASD, menu, cleanup and one-shot");
+#endif
+    log_event("KM portable HID P1 readback, W and release, idle, title, menu, cleanup OK");
+}
+
 int main(void) {
     log_event("KM session test started");
     strcpy(title, "KMUSB0001");
@@ -698,6 +769,7 @@ int main(void) {
     test_auto();
     test_views();
     test_hid();
+    test_portable();
     log_event("KM session test done");
     return 0;
 }

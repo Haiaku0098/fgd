@@ -11,13 +11,21 @@
 #include "hid.h"
 #include "diagnostics.h"
 
+#ifdef KM_PORTABLE
+SYS_MODULE_INFO(km_hid, SYS_MODULE_ATTR_EXCLUSIVE_LOAD, KM_MAJOR, KM_MINOR);
+#else
 SYS_MODULE_INFO(km_mapper, SYS_MODULE_ATTR_EXCLUSIVE_LOAD, KM_MAJOR, KM_MINOR);
+#endif
 SYS_MODULE_START(km_start);
 SYS_MODULE_STOP(km_stop);
 
 static vsh_plugin_thread worker;
 static Session game;
 
+#ifdef KM_PORTABLE
+/* No filesystem imports, profile changes or startup entries in the USB test. */
+void log_event(const char *format, ...) { (void)format; }
+#else
 int km_read(const char *path, void *buf, unsigned size) {
     s32 fd;
     if (sysLv2FsOpen(path, SYS_O_RDONLY, &fd, 0, NULL, 0)) return 0;
@@ -56,6 +64,8 @@ void log_event(const char *format, ...) {
     write_file(KM_LOG, msg, len, lines++ ? SYS_O_APPEND : SYS_O_TRUNC);
 }
 
+#endif
+
 void game_notice(const char *message) { vshNotify(message); }
 
 /* Find reports loaded views, not which ones are visible. */
@@ -91,6 +101,18 @@ int game_title(TitleId title) {
 static void run(vsh_plugin_thread *t) {
     for (int i = 0; i < 20 && !vshPluginShouldStop(t); ++i) sysUsleep(100000);
     if (vshPluginShouldStop(t)) return;
+#ifdef KM_PORTABLE
+    portable_begin(&game);
+    while (!vshPluginShouldStop(t)) {
+        u32 mode = vshmain_get_running_mode();
+        if (mode != VSH_RUNNING_XMB && mode != VSH_RUNNING_GAME) break;
+        u32 pid = mode == VSH_RUNNING_GAME ? vshmain_get_game_process_id() : 0;
+        int ms = portable_step(&game, pid);
+        if (!ms) break;
+        sysUsleep(ms*1000);
+    }
+    portable_stop(&game);
+#else
     log_event("KM Mapper VSH v" KM_VERSION " started");
     game_notice("KM Mapper v" KM_VERSION " siap | Buka game PS3");
     while (!vshPluginShouldStop(t)) {
@@ -101,11 +123,15 @@ static void run(vsh_plugin_thread *t) {
     }
     session_stop(&game);
     log_event("Plugin stopped");
+#endif
 }
 
 int km_start(size_t args, void *argp) {
     (void)args;
     (void)argp;
+#ifdef KM_PORTABLE
+    if (vshmain_get_running_mode() != VSH_RUNNING_XMB) return SYS_PRX_NO_RESIDENT;
+#endif
     return vshPluginThreadStart(&worker, run, 1100, 0x8000, "km_mapper") ?
            SYS_PRX_NO_RESIDENT : SYS_PRX_RESIDENT;
 }

@@ -31,6 +31,10 @@ typedef struct {
 void game_notice(const char *message);
 int game_title(TitleId title);
 int game_views(void);
+void hid_step(Session *s);
+void portable_begin(Session *s);
+int portable_step(Session *s, uint32_t game_pid);
+void portable_stop(Session *s);
 int session_step(Session *s, uint32_t game_pid);
 void session_stop(Session *s);
 
