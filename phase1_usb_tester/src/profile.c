@@ -1,19 +1,25 @@
 #include "mapper.h"
+#include <io/kb.h>
 #include <stdio.h>
 #include <string.h>
 
-/* Original 58-byte KMP1 record, including both v1.10 global files. */
+/* KMP2 adds a PS binding after Select. Read KMP1 without changing the
+   original file. F2 writes the other slot, preserving the last good copy. */
 typedef struct {
     uint8_t magic[4], generation;
     Profile data;
     uint8_t check;
 } Record;
-typedef char verify_kmp1_size[sizeof(Record) == 58 ? 1 : -1];
+typedef struct {
+    uint8_t magic[4], generation, key[24], mouse[24];
+    uint8_t gain, invert, deadzone, mouse_target, check;
+} Legacy;
+typedef char check_layout[sizeof(Legacy) == 58 && sizeof(Record) == 60 && PS_BUTTON == 12 ? 1 : -1];
 
-static uint8_t checksum(const Record *r) {
+static uint8_t checksum(const void *record, size_t size) {
     uint8_t sum = 0;
-    const uint8_t *bytes = (const uint8_t *)r;
-    for (size_t i = 0; i < sizeof(*r) - 1; ++i)
+    const uint8_t *bytes = record;
+    for (size_t i = 0; i < size - 1; ++i)
         sum = (uint8_t)(sum * 31u + bytes[i]);
     return sum;
 }
@@ -71,10 +77,27 @@ static int read_record(const char *id, int driving, int slot, Record *r) {
     char path[96];
     filename(path, id, driving, slot);
     int result = km_read(path, r, sizeof(*r));
-    if (result != 1) return result;
-    if (memcmp(r->magic, "KMP1", 4) || r->check != checksum(r) || !valid(&r->data))
-        return -1;
-    return 1;
+    if (!result) return 0;
+    if (result == 1) {
+        if (memcmp(r->magic, "KMP2", 4) || r->check != checksum(r, sizeof(*r))) return -1;
+    } else {
+        Legacy old;
+        if (km_read(path, &old, sizeof(old)) != 1 || memcmp(old.magic, "KMP1", 4) ||
+            old.check != checksum(&old, sizeof(old))) return -1;
+        *r = (Record){ .generation = old.generation };
+        Profile *p = &r->data;
+        for (int i = 0; i < 24; ++i) {
+            int to = i < PS_BUTTON ? i : i + 1;
+            p->key[to] = old.key[i];
+            p->mouse[to] = old.mouse[i];
+        }
+        if (!memchr(old.key, KB_RAWKEY_HOME, sizeof(old.key))) p->key[PS_BUTTON] = KB_RAWKEY_HOME;
+        p->gain = old.gain;
+        p->invert = old.invert;
+        p->deadzone = old.deadzone;
+        p->mouse_target = old.mouse_target;
+    }
+    return valid(&r->data) ? 1 : -1;
 }
 
 /* Determine the current slot per title and mode, including generation rollover. */
@@ -109,8 +132,8 @@ int save_profile(const Profile *p, const char *id, int driving) {
     int slot = 1;
     int exists = newest(id, driving, &old, &slot);
     uint8_t generation = exists == 1 ? (uint8_t)(old.generation + 1) : 1;
-    Record r = { {'K','M','P','1'}, generation, *p, 0 };
-    r.check = checksum(&r);
+    Record r = { {'K','M','P','2'}, generation, *p, 0 };
+    r.check = checksum(&r, sizeof(r));
     char path[96];
     filename(path, id, driving, 1-slot);
     if (!km_write(path, &r, sizeof(r)) || read_record(id, driving, 1-slot, &verify) != 1 ||

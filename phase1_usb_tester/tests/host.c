@@ -66,8 +66,8 @@ s32 sysUtilRegisterCallback(s32 slot, sysutilCallback cb, void *data) {
 s32 sysUtilUnregisterCallback(s32 slot) { callback = NULL; return 0; }
 s32 sysUtilCheckCallback(void) {
     unsigned limit = scripted() ? 1 + strlen(getenv("KEYS"))/2 : (scenario("long") ? 125u : 5u);
-    if (flips == 4 && scenario("overlay")) callback(SYSUTIL_MENU_OPEN, 0, NULL);
-    if (flips == 5 && scenario("overlay")) callback(SYSUTIL_MENU_CLOSE, 0, NULL);
+    if (flips == 4 && (scenario("overlay") || scenario("ps-overlay"))) callback(SYSUTIL_MENU_OPEN, 0, NULL);
+    if (flips == 5 && (scenario("overlay") || scenario("ps-overlay"))) callback(SYSUTIL_MENU_CLOSE, 0, NULL);
     if (callback && (flips >= limit ||
         (scenario("quit-busy") && waits > 30)))
         callback(SYSUTIL_EXIT_GAME, 0, NULL);
@@ -246,6 +246,8 @@ s32 ioPadLddGetPortNo(s32 handle) {
 u32 ioPadLddDataInsert(s32 handle, padData *data) {
     assert(registered && handle == 19 && data->len == 8 && data->button[1] == 0x74);
     if (scenario("pad-insert") && data->button[3]) return 0x80121101;
+    assert(data->button[0] <= 1);
+    printf("PS %u %u\n", flips, data->button[0]);
     report = *data;
     printf("send %u %02x/%02x R%u,%u L%u,%u\n", flips, data->button[2], data->button[3],
         data->button[4], data->button[5], data->button[6], data->button[7]);
@@ -278,7 +280,7 @@ s32 ioPadGetData(u32 port, padData *data) {
 }
 s32 ioPadLddUnregisterController(s32 handle) {
     assert(registered && handle == 19);
-    assert(!report.button[2] && !report.button[3]);
+    assert(!report.button[0] && !report.button[2] && !report.button[3]);
     if (report.len)
         for (int i = 4; i < 8; ++i) assert(report.button[i] == 128);
     registered = 0;

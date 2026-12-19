@@ -24,6 +24,7 @@ static void decode_hid_key(uint16_t raw_code, char *out_buf, size_t buf_size) {
             case 0x2A: snprintf(out_buf, buf_size, "BACKSPACE (HID 0x2A)"); break;
             case 0x2B: snprintf(out_buf, buf_size, "TAB (HID 0x2B)"); break;
             case 0x2C: snprintf(out_buf, buf_size, "SPACE (HID 0x2C)"); break;
+            case 0x4A: snprintf(out_buf, buf_size, "HOME (HID 0x4A)"); break;
             case 0x4F: snprintf(out_buf, buf_size, "RIGHT ARROW (HID 0x4F)"); break;
             case 0x50: snprintf(out_buf, buf_size, "LEFT ARROW (HID 0x50)"); break;
             case 0x51: snprintf(out_buf, buf_size, "DOWN ARROW (HID 0x51)"); break;
@@ -144,10 +145,15 @@ static void poll_mouse(Inputs *in) {
 static void poll_controller(Inputs *in, int virtual_port) {
     padInfo2 info = {0};
     int port = -1;
-    if (!ioPadGetInfo2(&info) && !(info.info & 1)) {
+    in->connected_pads = in->virtual_pads = 0;
+    in->ports_valid = !ioPadGetInfo2(&info) && !(info.info & 1);
+    if (in->ports_valid) {
         for (int i = 0; i < MAX_PORT_NUM; ++i) {
-            if (i != virtual_port && (info.port_status[i] & 1) &&
-                info.device_type[i] == PAD_TYPE_STANDARD) { port = i; break; }
+            if (!(info.port_status[i] & 1)) continue;
+            in->connected_pads |= 1u << i;
+            if (info.device_type[i] == PAD_TYPE_LDD || i == virtual_port)
+                in->virtual_pads |= 1u << i;
+            else if (port < 0 && info.device_type[i] == PAD_TYPE_STANDARD) port = i;
         }
     }
     if (in->pad_port != port) {

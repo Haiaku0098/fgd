@@ -6,6 +6,7 @@ typedef struct {
     int kb_init, mouse_init;
     int pad_init, pad_port;
     uint16_t pad_buttons;
+    uint8_t connected_pads, virtual_pads, ports_valid;
     int kb_port, mouse_port;
     int kb_mode_ok, esc_armed;
     char last_key[64];

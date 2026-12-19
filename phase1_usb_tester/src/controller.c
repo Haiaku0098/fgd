@@ -118,9 +118,12 @@ void draw_controller(const App *a) {
     centered(357, 264, 13, INK, "START");
     button(a, SELECT, 273, 293, 29, 14, "");
     button(a, START, 357, 293, 28, 14, "");
-    disc(315, 319, 18, RIM, SHADOW);
-    disc(315, 319, 15, CAP, DARK);
-    centered(315, 311, 15, MUTED, "PS");
+    uint32_t ps = accent(a, PS_BUTTON);
+    disc(315, 319, 18, ps ? ps : RIM, ps ? ps : SHADOW);
+    disc(315, 319, 15, ps ? 0xFF17384D : CAP, DARK);
+    centered(315, 311, 15, ps ? ps : MUTED, "PS");
+    char key[8];
+    centered(315, 344, 14, ps ? ps : INK, key_name(a->profile.key[PS_BUTTON], key));
     analog(a, 0);
     analog(a, 1);
 }

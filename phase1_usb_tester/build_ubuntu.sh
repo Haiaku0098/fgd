@@ -30,16 +30,18 @@ if [[ ! -x "$PS3DEV/bin/make_sprx" || ! -x "$PS3DEV/bin/prxgen" || ! -f "$PSL1GH
     exit 1
 fi
 ppu-gcc --version
+name=$(make -s name)
 make clean
 make pkg
-python3 tests/check_startup.py
+python3 tests/check_startup.py "$name"
 prxgen check build/km_mapper.prx
 cmp build/km_mapper.sprx build/pkg/USRDIR/km_mapper.sprx
 if [[ "${1:-}" == --test ]]; then
     bash tests/run.sh
     bash tests/ppu_session.sh
 fi
-test -s phase1_usb_tester.pkg
-test -s phase1_usb_tester.self
-sha256sum phase1_usb_tester.pkg phase1_usb_tester.self > SHA256SUMS
+test -s "$name.pkg"
+test -s "$name.self"
+sha256sum "$name.pkg" "$name.self" > SHA256SUMS
 cat SHA256SUMS
+if [[ -n "${GITHUB_OUTPUT:-}" ]]; then echo "release=$name" >> "$GITHUB_OUTPUT"; fi

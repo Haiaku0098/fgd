@@ -1,10 +1,11 @@
 """Check the PS3 executable itself. A host test starts too late to test the CRT."""
+import sys
 from pathlib import Path
 from struct import iter_unpack, unpack
 from subprocess import check_output, run
 from tempfile import TemporaryDirectory
 
-elf = Path("phase1_usb_tester.elf")
+elf = Path(sys.argv[1] + ".elf")
 symbols = {}
 for row in check_output(["ppu-nm", "--defined-only", elf], text=True).splitlines():
     parts = row.split()

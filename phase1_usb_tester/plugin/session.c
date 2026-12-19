@@ -64,10 +64,12 @@ static void open_game(Session *s) {
 
 static void announce_pad(Session *s) {
     char text[112];
-    if (s->output.port < 0)
-        snprintf(text, sizeof(text), "KM %s | Port tak terbaca | Coba input", s->title);
+    if (!strcmp(s->title, "GMPADTEST") && s->output.port > 0)
+        snprintf(text, sizeof(text), "KM v" KM_VERSION " | Stik P%d | Kosongkan P1 lalu buka ulang Gamepad Test", s->output.port+1);
+    else if (s->output.port < 0)
+        snprintf(text, sizeof(text), "KM v" KM_VERSION " %s | Port tak terbaca | Coba input", s->title);
     else
-        snprintf(text, sizeof(text), "KM %s | Stik P%d | %s | F11 kendaraan", s->title,
+        snprintf(text, sizeof(text), "KM v" KM_VERSION " %s | Stik P%d | %s | F11 kendaraan", s->title,
                  s->output.port+1, s->dedicated ? "Profil game" : "Umum");
     game_notice(text);
 }
@@ -87,12 +89,21 @@ static void keyboard(Session *s) {
     if (intercepted != s->kb_intercept)
         log_event("Keyboard intercepted=%d", intercepted);
     s->kb_intercept = intercepted;
+    if (intercepted) {
+        /* Respect system focus. Do not read keys until access returns. */
+        if (s->kb_wait < 500 && ++s->kb_wait == 500) {
+            s->kb_notice = 1;
+            game_notice("KM | Keyboard dipakai sistem | Tutup menu PS, lepas tombol");
+        }
+    } else s->kb_wait = 0;
     int port = rc || intercepted ? -1 : first_port(info.status);
-    if (port != in->kb_port) {
+    if (port != in->kb_port || (port >= 0 && !in->kb_mode_ok && !s->config_wait)) {
         restore_keyboard(s);
+        s->config_wait = 0;
         if (port < 0) return;
         s->release = 1;
         in->kb_port = port;
+        s->config_wait = 100;
         int config = ioKbGetConfiguration(port, &s->previous);
         if (config) { log_event("Keyboard config failed %08X", (unsigned)config); return; }
         int raw = ioKbSetCodeType(port, KB_CODETYPE_RAW);
@@ -105,8 +116,17 @@ static void keyboard(Session *s) {
         }
         in->kb_mode_ok = 1;
     }
-    if (port < 0 || !in->kb_mode_ok) return;
+    if (port < 0) return;
+    if (!in->kb_mode_ok) {
+        if (s->config_wait > 0) --s->config_wait;
+        return;
+    }
     int failed = !keyboard_report(in, port);
+    if (failed) s->release = 1;
+    if (!failed && s->kb_notice) {
+        game_notice("KM | Keyboard siap lagi | Lepas semua tombol");
+        s->kb_notice = 0;
+    }
     if (failed != s->kb_read_error) log_event("Keyboard read error=%d", failed);
     s->kb_read_error = failed;
     if (!s->saw_report && in->kb_packets) {
@@ -199,23 +219,48 @@ int session_step(Session *s, uint32_t game_pid) {
         }
         open_game(s);
     }
+    if (s->retry_ticks) {
+        if (--s->retry_ticks) return 10;
+        virtual_open(&s->output, 0);
+    }
     if (virtual_ready(&s->output)) {
         if (!s->ticks) announce_pad(s);
+        /* Observe reassignment through the normal PS menu, without reading
+           controller reports intended for the game or claiming a port. */
+        if (++s->port_poll == 100) {
+            s->port_poll = 0;
+            int port = ioPadLddGetPortNo(s->output.handle);
+            if (port >= 0 && port < MAX_PORT_NUM && port != s->output.port) {
+                log_event("LDD port changed %d -> %d", s->output.port, port);
+                s->output.port = port;
+                s->release = 1;
+                announce_pad(s);
+            }
+        }
         keyboard(s);
         mouse(s);
         emit(s);
         if (s->ticks < 501) ++s->ticks;
-        if (s->ticks == 500 && !s->saw_action) {
-            if (s->kb_intercept) game_notice("KM | Keyboard dikuasai sistem");
-            else if (s->input.kb_port < 0 && s->input.mouse_port < 0)
+        if (s->ticks == 500 && !s->saw_action && !s->kb_intercept) {
+            if (s->input.kb_port < 0 && s->input.mouse_port < 0)
                 game_notice("KM | Input USB belum terdeteksi");
             else if (s->input.kb_port >= 0 && !s->input.kb_mode_ok)
                 game_notice("KM | Gagal mengatur keyboard");
         }
     }
     if (s->output.failed) {
+        /* A rapid relaunch may leave the port unavailable. Only retry after
+           our previous handle was successfully released. Never retry forever. */
+        if (!s->retried && !s->output.unregister_error &&
+            s->output.error == PAD_ERROR_INVALID_PARAMETER && !strcmp(s->output.failed, "port")) {
+            s->retried = 1;
+            s->retry_ticks = 50;
+            s->release = 1;
+            log_event("LDD port retry after clean unregister");
+            return 10;
+        }
         char msg[100];
-        snprintf(msg, sizeof(msg), "KM | LDD %s gagal %08X", s->output.failed, s->output.error);
+        snprintf(msg, sizeof(msg), "KM v" KM_VERSION " | LDD %s gagal %08X", s->output.failed, s->output.error);
         game_notice(msg);
         session_stop(s);
         s->pid = game_pid;

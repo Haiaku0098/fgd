@@ -3,9 +3,9 @@
 
 #include "inputs.h"
 
-/* The order is part of the KMP1 profile format. */
+/* The order is part of the KMP2 profile format. */
 enum Action {
-    CROSS, CIRCLE, SQUARE, TRIANGLE, L1, R1, L2, R2, L3, R3, START, SELECT,
+    CROSS, CIRCLE, SQUARE, TRIANGLE, L1, R1, L2, R2, L3, R3, START, SELECT, PS_BUTTON,
     DP_UP, DP_LEFT, DP_DOWN, DP_RIGHT,
     LS_UP, LS_LEFT, LS_DOWN, LS_RIGHT, RS_UP, RS_LEFT, RS_DOWN, RS_RIGHT,
     ACTIONS

@@ -93,9 +93,9 @@ script("capture-enter", "3a 00 28 00 28 00 3a 00 28", "state 9 X1", "key28")
 script("capture-f1", "3a 00 28 00 3a 00 3a 00 3a 00 fe", "state 9 X1", "menu 11 screen2")
 script("capture-esc", "00 3a 00 45 00 3a 00 29", "state 8 X1", "Esc dipasang")
 script("analog", "3a 00 4f 00 52 00 28 00 2c 00 3a 00 2c",
-       "menu 5 screen2 row23 group1", "state 13 X0 L30 R20 L128,128 R255,128", at=5)
+       "menu 5 screen2 row24 group1", "state 13 X0 L30 R20 L128,128 R255,128", at=5)
 script("categories", "3a 00 50 00 50 00 51 00 50 00 50",
-       "row0 group3", "row12 group2", "row13 group2", "row16 group1", "row0 group0")
+       "row0 group3", "row13 group2", "row14 group2", "row17 group1", "row0 group0")
 script("settings", "3a 00 2e 00 3f 00 41 00 42 00 3b", "gain9 inv1", "Deadzone   1", "Analog kiri")
 script("reset", "3a 00 4c 00 3c 00 29 00 3c 00 28 00 3a 00 e1",
        "menu 5 screen4", "menu 7 screen2", "Profil bawaan diterapkan", "state 15 X1")
@@ -150,6 +150,39 @@ script("load-car", pick+"44 00 3a 00 05", "track 19 id=BLES01807 mode=1 custom=1
        "state 23 X1", keep=True)
 script("reject-id", "43 00 51 00 28 00 08 00 28", "Title ID harus 9", "menu 9 screen7")
 script("dirty-switch", "3a 00 4c 00 44 00 43", "Simpan dulu", "menu 7 screen2")
+script("ps-live", "3e 00 4a 4a 00", "PS 3 1", "PS 4 1", "PS 5 0", "Tombol PS dikirim", at=3)
+script("ps-menu", "3a 00 50 00 52 00 28 00 05 00 3b 00 3a 00 3e 00 05 00",
+       "row12 group3", "PS (Menu)", "PS 17 1", "PS 18 0", "Profil tersimpan", at=6)
+script("ps-reload", "3e 00 4a 00 05 00", "PS 3 0", "PS 5 1", "PS 6 0", keep=True)
+script("ps-drive", "3e 00 44 00 4a 00", "PS 5 1", "PS 6 0")
+script("ps-overlay", "3e 00 4a 4a 4a 00 4a 00", "PS 3 1", "PS 4 0", "PS 5 0", "PS 7 1")
+script("ports", "3e 00 3d 00 4a 00", "HOME (HID 0x4A)", "PORT STIK DI APLIKASI INI", "LDD port=2", at=4)
+
+# Exact 58-byte v1.10-v1.21 record. Test migration, rollback, Home collision.
+def legacy(home):
+    for old in Path(".").glob("km_*.bin"):
+        old.unlink()
+    body = bytearray(b"KMP1\x08") + bytearray(52)
+    body[5] = 0x4a if home else 0x05
+    body[5+12], body[5+16], body[5+23] = 0x52, 0x1a, 0x0f
+    body[5+24+7] = 1
+    body[-4:] = bytes((11, 1, 3, 0))
+    check = 0
+    for x in body:
+        check = (check*31+x) & 255
+    Path("km_map0.bin").write_bytes(body + bytes([check]))
+
+legacy(False)
+script("legacy", "3e 00 4a 00 05 00 52 00 1a 00 0f 00 3a 00 3b",
+       "PS 3 1", "send 5 00/40", "send 7 10/00", "send 9 00/00 R128,128 L128,0",
+       "send 11 00/00 R255,128", "gain11 inv1", keep=True)
+assert Path("km_map0.bin").read_bytes()[:4] == b"KMP1"
+new = Path("km_map1.bin").read_bytes()
+assert len(new)==60 and new[:5]==b"KMP2\x09" and new[5+25+7]==1 and new[5+12]==0x4a
+Path("km_map1.bin").write_bytes(new[:-1])
+script("legacy-backup", "3e 00 05", "send 3 00/40", keep=True)
+legacy(True)
+script("legacy-home", "3e 00 4a", "send 3 00/40", "PS 3 0", keep=True)
 script("wm-ok", "42 00 28 00 28 00 29", "Plugin dimuat", "webMAN load request", "menu 7 screen0", at=2)
 script("wm-full", "42 00 28 00", "Slot kosong tidak terdeteksi", reject=["webMAN load request"])
 script("wm-off", "42 00 28 00", "webMAN tidak merespons", reject=["webMAN load request"])

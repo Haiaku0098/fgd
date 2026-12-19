@@ -6,7 +6,7 @@
 #include <string.h>
 
 const int category_start[CATEGORIES] = { CROSS, LS_UP, DP_UP, CROSS };
-const int category_size[CATEGORIES] = { ACTIONS, 8, 4, 12 };
+const int category_size[CATEGORIES] = { ACTIONS, 8, 4, DP_UP - CROSS };
 
 static void open_profile(App *a) {
     int loaded = load_profile(&a->profile, a->title, a->driving);

@@ -48,9 +48,13 @@ int km_write(const char *path, const void *buf, unsigned size) {
 }
 
 int game_title(TitleId id) { strcpy(id, title); return !!*id; }
-static int port_failures, probes, unknown_notice;
+static int port_failures, probes, unknown_notice, kb_blocked, kb_restored, p1_notice, p2_hint;
 void game_notice(const char *msg) {
     if (strstr(msg, "Port tak terbaca")) ++unknown_notice;
+    if (strstr(msg, "Keyboard dipakai")) ++kb_blocked;
+    if (strstr(msg, "Keyboard siap lagi")) ++kb_restored;
+    if (strstr(msg, "Stik P1")) ++p1_notice;
+    if (strstr(msg, "Kosongkan P1")) ++p2_hint;
     assert(!strstr(msg, "Stik P0"));
 }
 static int delay_port(void) { return ++probes <= port_failures; }
@@ -62,20 +66,20 @@ s32 __wrap_ioPadLddGetPortNo(s32 h) {
 #endif
 #ifndef __PPU__
 void log_event(const char *format, ...) { (void)format; }
-static int registered;
+static int registered, assigned = 1, unregister_error;
 s32 ioPadGetInfo2(padInfo2 *p) { p->max = 7; return 0; }
 s32 ioPadInit(u32 n) { assert(0); return -1; }
 s32 ioPadEnd(void) { assert(0); return -1; }
 s32 ioPadLddRegisterController(void) { assert(!registered); ++registrations; registered = 1; return 11; }
 s32 ioPadLddGetPortNo(s32 h) { assert(h == 11 && registered);
-    return delay_port() ? (s32)PAD_ERROR_INVALID_PARAMETER : 1; }
+    return delay_port() ? (s32)PAD_ERROR_INVALID_PARAMETER : assigned; }
 s32 ioPadLddUnregisterController(s32 h) {
     assert(registered && h == 11);
-    assert(!last.button[2] && !last.button[3]);
+    assert(!last.button[0] && !last.button[2] && !last.button[3]);
     for (int i = 4; i < 8; ++i) assert(last.button[i] == 128);
     ++unregistrations;
     registered = 0;
-    return 0;
+    return unregister_error;
 }
 u32 ioPadLddDataInsert(s32 h, padData *d) {
     assert(h == 11 && registered);
@@ -106,7 +110,7 @@ s32 MOCK(ioKbSetCodeType)(u32 p, KbCodeType t) { old_type = t; return 0; }
 s32 MOCK(ioKbSetReadMode)(u32 p, KbRmode m) { old_mode = m; return 0; }
 s32 MOCK(ioKbRead)(u32 p, KbData *d) {
     ++reads;
-    assert(present && old_mode == KB_RMODE_PACKET && old_type == KB_CODETYPE_RAW);
+    assert(!intercepted && present && old_mode == KB_RMODE_PACKET && old_type == KB_CODETYPE_RAW);
     d->keycode[0] = key;
     d->nb_keycode = 1;
     d->mkey._KbMkeyU.mkeys = mods;
@@ -163,19 +167,36 @@ static void port_tests(void) {
     tick(0, 0);
     log_event("KM port unavailable, handle-only readback OK");
 #ifndef __PPU__
-    probes = 0; reject_neutral = 1;
+    probes = 0; reject_neutral = 1; port_failures = 100;
     int opens = registrations, reports = inserts;
     tick(7, 0); tick(7, 0);
     for (int i = 0; i < 100; ++i) tick(7, KB_RAWKEY_SPACE);
     assert(probes == 1 && inserts == reports);
     for (int i = 0; i < 23; ++i) { wait_probe(); tick(7, KB_RAWKEY_SPACE); }
-    assert(session.disabled && !registered && probes == 21 && unknown_notice == 1);
+    assert(session.retry_ticks && !registered && probes == 21 && unknown_notice == 1);
     assert(registrations == opens + 1 && registrations == unregistrations && inserts == reports + 1);
+    for (int i = 0; i < 80; ++i) { wait_probe(); tick(7, KB_RAWKEY_SPACE); }
+    assert(session.disabled && !registered && probes == 42 && registrations == opens + 2);
+    assert(registrations == unregistrations && inserts == reports + 2);
+    unregister_error = -1; probes = 0;
+    tick(9, 0); tick(9, 0);
+    for (int i = 0; i < 80; ++i) { wait_probe(); tick(9, 0); }
+    assert(session.disabled && probes == 21 && registrations == opens + 3);
+    unregister_error = 0;
+    reports = inserts;
     reject_neutral = 0;
     probes = 0; tick(8, 0); tick(8, 0);
     assert(registered && !session.output.ready);
     tick(0, 0);
-    assert(!registered && registrations == unregistrations && inserts == reports + 1);
+    assert(!registered && registrations == unregistrations && inserts == reports);
+    probes = 0; reject_neutral = 1; port_failures = 21;
+    tick(10, 0); tick(10, 0);
+    for (int i = 0; i < 20; ++i) { wait_probe(); tick(10, 0); }
+    assert(session.retry_ticks && !registered);
+    reject_neutral = 0;
+    for (int i = 0; i < 50; ++i) tick(10, 0);
+    assert(session.output.ready && registered && probes == 22);
+    tick(0, 0);
     puts("PASS LDD delayed 80121102, unknown port, rejection, cancellation and cleanup");
 #endif
     port_failures = 0;
@@ -195,6 +216,10 @@ int main(void) {
     strcpy(title, "BLES01807");
     tick(2, 0); tick(2, 0);
     assert(session.active && session.output.ready);
+    tick(2, KB_RAWKEY_HOME);
+    assert(last.button[0] == 1 && !last.button[2] && !last.button[3]);
+    tick(2, 0); assert(!last.button[0]);
+    log_event("KM PS report and release OK");
     tick(2, KB_RAWKEY_B);
     assert(last.button[3] == PAD_CTRL_CROSS);
     tick(2, KB_RAWKEY_W);
@@ -231,6 +256,24 @@ int main(void) {
     log_event("KM session B fallback, mouse, idle OK");
     port_tests();
 #ifndef __PPU__
+    strcpy(title, "GMPADTEST");
+    tick(11, 0); tick(11, 0);
+    assert(p2_hint == 1);
+    tick(11, KB_RAWKEY_HOME);
+    assert(last.button[0] == 1 && !last.button[2] && !last.button[3]);
+    intercepted = 1;
+    int prior_reads = reads;
+    for (int n = 0; n < 502; ++n) tick(11, KB_RAWKEY_HOME);
+    assert(!last.button[0] && kb_blocked == 1 && reads == prior_reads);
+    assigned = 0;
+    for (int n = 0; n < 100; ++n) tick(11, 0);
+    assert(p1_notice == 1 && session.output.port == 0);
+    intercepted = 0; tick(11, KB_RAWKEY_HOME);
+    assert(!last.button[0] && kb_restored == 1);
+    tick(11, 0); tick(11, KB_RAWKEY_HOME);
+    assert(last.button[0] == 1);
+    tick(0, 0); assert(!last.button[0]);
+    puts("PASS Home/PS, P2 to P1, system focus wait and release");
     insert_error = 1; tick(4, 0); tick(4, 0); tick(4, KB_RAWKEY_SPACE);
     assert(session.disabled && !registered);
     tick(0, 0);

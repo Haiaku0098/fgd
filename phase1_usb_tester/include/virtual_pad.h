@@ -9,7 +9,7 @@ typedef struct {
     unsigned probes;
     const char *failed;
     unsigned error, read_error;
-    int verified;
+    int verified, unregister_error;
 } VirtualPad;
 
 void virtual_init(VirtualPad *v);

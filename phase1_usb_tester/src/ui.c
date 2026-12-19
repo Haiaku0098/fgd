@@ -146,8 +146,8 @@ static void table(const App *a) {
 }
 
 static void usb(const Inputs *in) {
-    frame(44, 92, 542, 521);
-    frame(606, 92, 630, 521);
+    frame(44, 92, 542, 278);
+    frame(606, 92, 630, 278);
     label(68, 106, 20, BLUE, "KEYBOARD USB");
     label(630, 106, 20, BLUE, "MOUSE USB");
     if (in->kb_init) label(68, 176, 20, RED, "INIT ERROR   0x%08X", (unsigned)in->kb_init);
@@ -165,6 +165,18 @@ static void usb(const Inputs *in) {
     label(630, 279, 20, INK, "Total   X %+lld     Y %+lld     Roda %+lld",
           (long long)in->total_x, (long long)in->total_y, (long long)in->total_wheel);
     label(630, 331, 20, MUTED, "Paket    %u", in->mouse_packets);
+    frame(44, 389, 1192, 224);
+    label(68, 403, 20, BLUE, "PORT STIK DI APLIKASI INI");
+    for (int i = 0; i < 7; ++i) {
+        int x = 150 + 163*i;
+        int ldd = in->virtual_pads & (1u << i);
+        int used = in->connected_pads & (1u << i);
+        uint32_t color = ldd ? GREEN : used ? BLUE : MUTED;
+        char port[] = { 'P', '1'+i, 0 };
+        centered(x, 462, 21, color, port);
+        centered(x, 496, 17, color, !in->ports_valid ? "--" : ldd ? "Virtual" : used ? "Terhubung" : "Kosong");
+    }
+    label(68, 555, 18, INK, "Uji stik virtual lewat F5 di layar utama. Nomor port bisa berubah saat game dibuka.");
     label(46, 645, 19, INK, "F4 / Esc / O     Kembali ke mapping");
 }
 
@@ -177,13 +189,15 @@ static void live_status(const App *a, const Inputs *in) {
     else if (v->failed) label(48, 633, 18, RED, "LDD %s 0x%08X   F5 coba lagi", v->failed, v->error);
     else if (v->initialized && !v->ready) label(48, 633, 18, GOLD, "Menunggu port stik virtual...   F5 batal");
     else if (v->read_error) label(48, 633, 18, RED, "LDD P%d   Gagal baca 0x%08X", v->port+1, v->read_error);
+    else if (v->ready && a->pad.down[PS_BUTTON])
+        label(48, 633, 18, BLUE, "Stik virtual P%d    Tombol PS dikirim", v->port+1);
     else if (v->port >= 0)
         label(48, 633, 18, v->verified ? GREEN : GOLD, "Stik virtual P%d    %s", v->port+1,
               v->verified ? "Input terbaca" : "Tahan tombol untuk uji baca");
     else if (in->mouse_init) label(48, 633, 18, RED, "Mouse INIT ERROR   0x%08X", (unsigned)in->mouse_init);
     else if (a->notice) label(48, 633, 18, GOLD, "%s", a->notice);
     else if (in->kb_port < 0) label(48, 633, 18, GOLD, "Sambungkan keyboard untuk mengatur tombol");
-    else label(48, 633, 18, BLUE, "Mode lokal    Tekan tombol untuk menguji mapping.");
+    else label(48, 633, 18, BLUE, "Mode lokal    F5 untuk menguji stik virtual dan tombol PS.");
     if (memchr(a->profile.key, 0x42, ACTIONS) || memchr(a->profile.key, 0x43, ACTIONS) ||
         memchr(a->profile.key, 0x44, ACTIONS) || memchr(a->profile.key, 0x3a, ACTIONS) || memchr(a->profile.key, 0x3d, ACTIONS) ||
         memchr(a->profile.key, 0x3e, ACTIONS) || memchr(a->profile.key, 0x29, ACTIONS))
@@ -251,13 +265,14 @@ static void game_screen(const App *a) {
 static void launch_screen(const App *a) {
     frame(44, 92, 1192, 521);
     label(67, 106, 20, BLUE, "PLUGIN GAME    /    webMAN MOD");
-    label(76, 177, 25, INK, "Aktifkan mapping untuk sesi PS3 ini?");
-    label(76, 229, 19, MUTED, "Meminta webMAN MOD di PS3 ini memuat plugin ke slot VSH yang kosong.");
-    label(76, 266, 19, MUTED, "Daftar startup tidak diubah. Restart PS3 untuk melepas plugin.");
-    label(76, 323, 20, BLUE, "Setelah plugin dimuat");
-    label(76, 362, 19, INK, "Kembali dengan Esc, keluar ke XMB, lalu buka game. Tunggu notifikasi port stik.");
-    label(76, 401, 19, INK, "F11    Jalan kaki / kendaraan          Ctrl kiri + Alt kiri + F10    Jeda / lanjut");
-    label(76, 446, 18, MUTED, "Gunakan profil per game lewat F10. Dukungan stik virtual bergantung pada game.");
+    label(76, 164, 25, INK, "Aktifkan plugin v" KM_VERSION " untuk sesi PS3 ini?");
+    label(76, 210, 19, MUTED, "webMAN MOD memuat plugin untuk satu sesi. Restart PS3 untuk melepasnya.");
+    label(76, 266, 20, BLUE, "Jika game hanya membaca P1");
+    label(76, 304, 19, INK, "Sebelum membuka game, pindahkan stik fisik ke P2 dari XMB agar P1 kosong.");
+    label(76, 338, 18, MUTED, "Settings  >  Accessory Settings  >  Reassign Controllers");
+    label(76, 391, 20, BLUE, "Setelah notifikasi siap");
+    label(76, 429, 19, INK, "Tekan Esc dua kali. Buka game dan cek nomor stik di notifikasi.");
+    label(76, 464, 18, MUTED, "Home    PS (bawaan)          F11    Jalan kaki / kendaraan          Ctrl kiri + Alt kiri + F10    Jeda");
     panel(72, 515, 1136, 67, 6, GLOW, GLOW);
     label(95, 537, 20, a->notice ? GOLD : INK, "%s", a->notice ? a->notice : "Enter / X    Aktifkan plugin");
     label(48, 644, 19, INK, "Esc / O    Kembali");

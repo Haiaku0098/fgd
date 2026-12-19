@@ -5,7 +5,7 @@
 
 const char *const action_name[ACTIONS] = {
     "Cross (X)", "Circle (O)", "Square", "Triangle", "L1", "R1", "L2", "R2", "L3", "R3",
-    "Start", "Select", "D-pad atas", "D-pad kiri", "D-pad bawah", "D-pad kanan",
+    "Start", "Select", "PS (Menu)", "D-pad atas", "D-pad kiri", "D-pad bawah", "D-pad kanan",
     "Analog L / Atas", "Analog L / Kiri", "Analog L / Bawah", "Analog L / Kanan",
     "Analog R / Atas", "Analog R / Kiri", "Analog R / Bawah", "Analog R / Kanan"
 };
@@ -15,7 +15,7 @@ const Profile defaults = {
     .key = {
         KEY_SHIFT, KB_RAWKEY_R, KB_RAWKEY_SPACE, KB_RAWKEY_F,
         KB_RAWKEY_TAB, KB_RAWKEY_Q, KB_RAWKEY_Z, KB_RAWKEY_X,
-        KEY_CTRL, KB_RAWKEY_C, KB_RAWKEY_P, KB_RAWKEY_V,
+        KEY_CTRL, KB_RAWKEY_C, KB_RAWKEY_P, KB_RAWKEY_V, KB_RAWKEY_HOME,
         KB_RAWKEY_UP_ARROW, KB_RAWKEY_LEFT_ARROW, KEY_ALT, KB_RAWKEY_E,
         KB_RAWKEY_W, KB_RAWKEY_A, KB_RAWKEY_S, KB_RAWKEY_D,
         KB_RAWKEY_I, KB_RAWKEY_J, KB_RAWKEY_K, KB_RAWKEY_L
@@ -28,7 +28,7 @@ const Profile driving_defaults = {
     .key = {
         KEY_SHIFT, KB_RAWKEY_R, KB_RAWKEY_TAB, KB_RAWKEY_F,
         KB_RAWKEY_Q, KB_RAWKEY_SPACE, KB_RAWKEY_S, KB_RAWKEY_W,
-        KB_RAWKEY_E, KB_RAWKEY_C, KB_RAWKEY_P, KB_RAWKEY_V,
+        KB_RAWKEY_E, KB_RAWKEY_C, KB_RAWKEY_P, KB_RAWKEY_V, KB_RAWKEY_HOME,
         KB_RAWKEY_UP_ARROW, KB_RAWKEY_LEFT_ARROW, KEY_ALT, KB_RAWKEY_RIGHT_ARROW,
         0, KB_RAWKEY_A, 0, KB_RAWKEY_D,
         KB_RAWKEY_I, KB_RAWKEY_J, KB_RAWKEY_K, KB_RAWKEY_L

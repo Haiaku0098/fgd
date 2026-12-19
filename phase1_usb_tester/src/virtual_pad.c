@@ -15,6 +15,8 @@ static padData packet(const Pad *pad) {
     const uint8_t *d = pad->down;
     padData data = {0};
     data.len = 8;
+    /* LDD PS bit is in word zero, separate from Select/Start and game buttons. */
+    data.button[0] = d[PS_BUTTON] ? 1u : 0u;
     data.button[1] = 0x74;
     data.button[PAD_BUTTON_OFFSET_DIGITAL1] =
         d[DP_LEFT] * PAD_CTRL_LEFT | d[DP_RIGHT] * PAD_CTRL_RIGHT |
@@ -34,6 +36,7 @@ static padData packet(const Pad *pad) {
 }
 
 void virtual_close(VirtualPad *v) {
+    int rc = 0;
     if (v->handle >= 0) {
         Pad empty;
         neutral_pad(&empty);
@@ -42,10 +45,11 @@ void virtual_close(VirtualPad *v) {
             unsigned send = ioPadLddDataInsert(v->handle, &release);
             log_event("LDD release=0x%08X", send);
         }
-        int rc = ioPadLddUnregisterController(v->handle);
+        rc = ioPadLddUnregisterController(v->handle);
         log_event("LDD unregister=0x%08X", (unsigned)rc);
     }
     virtual_init(v);
+    v->unregister_error = rc;
 }
 
 static void failed(VirtualPad *v, const char *stage, unsigned error) {
