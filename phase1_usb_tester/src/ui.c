@@ -272,12 +272,12 @@ static void launch_screen(const App *a) {
     label(76, 338, 18, MUTED, "Settings  >  Accessory Settings  >  Reassign Controllers");
     label(76, 381, 20, a->test_once ? GOLD : BLUE, "F6 / Kotak    Uji analog    %s",
           a->test_once ? "AKTIF" : "NONAKTIF");
-    label(618, 381, 20, a->usb_once ? GOLD : BLUE, "F7    Keyboard USB    %s",
+    label(618, 381, 20, a->usb_once ? GOLD : BLUE, "F7    USB game berikutnya    %s",
           a->usb_once ? "AKTIF" : "NONAKTIF");
     label(76, 424, 19, INK, "%s", a->usb_once ?
           "Khusus game berikutnya. Coba baca keyboard saat K1. Mouse dinonaktifkan." :
           a->test_once ? "Khusus Gamepad Test di P1. Analog kanan bergerak ke kanan, ke kiri, lalu ke tengah." :
-          "Pilih F7 jika muncul K1 saat bermain. Tekan Enter tanpa F6 atau F7 untuk mode biasa.");
+          "Gamepad Test P1 otomatis memakai keyboard USB. Untuk game lain, pilih F7 jika muncul K1.");
     label(76, 460, 18, MUTED, "Setelah notifikasi siap, tekan Esc dua kali. Buka aplikasi yang akan diuji.");
     panel(72, 515, 1136, 67, 6, GLOW, GLOW);
     label(95, 537, 20, a->notice ? GOLD : INK, "%s", a->notice ? a->notice :

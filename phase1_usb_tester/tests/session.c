@@ -25,7 +25,7 @@ s64 sysGetSystemTime(void) { return clock_us; }
 #endif
 static int old_mode = KB_RMODE_INPUTCHAR, old_type = KB_CODETYPE_ASCII;
 static int key, mods, dx, buttons;
-static int menu, empty_packet, read_error, status_code;
+static int menu, empty_packet, read_error, status_code, auto_notice;
 int game_overlay(void) { return menu; }
 static padData last;
 static struct { char path[96]; unsigned size; unsigned char bytes[96]; } disk[24];
@@ -55,6 +55,7 @@ static int port_failures, probes, unknown_notice, kb_blocked, kb_restored, p1_no
 void game_notice(const char *msg) {
     const char *code = strstr(msg, "| K");
     if (code && code[3] >= '0' && code[3] <= '9') status_code = code[3]-'0';
+    if (strstr(msg, "Stik P1 | USB AUTO")) ++auto_notice;
     if (strstr(msg, "Port tak terbaca")) ++unknown_notice;
     if (strstr(msg, "K1 |")) ++kb_blocked;
     if (strstr(msg, "Keyboard siap lagi")) ++kb_restored;
@@ -117,7 +118,7 @@ s32 MOCK(ioKbSetCodeType)(u32 p, KbCodeType t) { old_type = t; return 0; }
 s32 MOCK(ioKbSetReadMode)(u32 p, KbRmode m) { old_mode = m; return 0; }
 s32 MOCK(ioKbRead)(u32 p, KbData *d) {
     ++reads;
-    assert(!menu && (!intercepted || session.usb_once) && present && old_mode == KB_RMODE_PACKET && old_type == KB_CODETYPE_RAW);
+    assert(!menu && (!intercepted || session.usb_mode) && present && old_mode == KB_RMODE_PACKET && old_type == KB_CODETYPE_RAW);
     if (read_error) return -3;
     d->keycode[0] = key;
     d->nb_keycode = empty_packet ? 0 : 1;
@@ -271,7 +272,7 @@ static void start_usb(int pid) {
     assert(km_write(KM_TEST_FILE, &mode, 1));
     status_code = -1;
     tick(pid, 0); tick(pid, 0);
-    assert(session.usb_once && !session.test && session.output.ready);
+    assert(session.usb_mode && !session.test && session.output.ready);
     assert(km_read(KM_TEST_FILE, &mode, 1) == 1 && !mode);
     session.usb_start = sysGetSystemTime() - 12500000;
 }
@@ -309,8 +310,9 @@ static void test_usb(void) {
     assert(session.driving && last.button[3] == PAD_CTRL_R2);
     tick(0, 0);
     before = reads;
+    strcpy(title, "ABCD12345");
     tick(31, 0); tick(31, 0); tick(31, KB_RAWKEY_W);
-    assert(!session.usb_once && reads == before && last.button[7] == 128);
+    assert(!session.usb_mode && reads == before && last.button[7] == 128);
     tick(0, 0);
     read_error = 1;
     start_usb(32);
@@ -325,7 +327,7 @@ static void test_usb(void) {
     menu = 0;
     tick(0, 0);
     start_usb(34);
-    tick(34, 0);
+    tick(34, KB_RAWKEY_B);
     assert(status_code == 6 && !session.saw_action);
     tick(0, 0);
     strcpy(title, "BLES01807");
@@ -337,6 +339,45 @@ static void test_usb(void) {
     log_event("KM F7 filtered, mapped, neutral, menu, disconnect, one-shot, profile OK");
 #ifndef __PPU__
     puts("PASS F7 empty and valid packets, USB errors, menu pause, reconnect and profile");
+#endif
+}
+
+static void test_auto(void) {
+#ifdef __PPU__
+    simulate_player_one = 1;
+#else
+    assigned = 0;
+#endif
+    int prior_notice = auto_notice, prior_k1 = kb_blocked;
+    intercepted = 1;
+    strcpy(title, KM_TEST_ID);
+    for (int pid = 40; pid < 42; ++pid) {
+        tick(pid, 0); tick(pid, 0);
+        assert(session.usb_mode == USB_AUTO && !session.test);
+        tick(pid, KB_RAWKEY_W);
+        assert(last.button[7] == 0 && session.saw_action && status_code == 4);
+        tick(pid, 0);
+        assert(last.button[7] == 128);
+        tick(0, 0);
+    }
+    tick(42, 0); tick(42, 0);
+    session.usb_start = sysGetSystemTime() - 12500000;
+    tick(42, 0);
+    assert(status_code == 5 && session.usb_packets == 0 && !session.saw_action);
+    assert(auto_notice == prior_notice+3 && kb_blocked == prior_k1);
+    tick(0, 0);
+    strcpy(title, "BLES01976");
+    int prior_reads = reads;
+    tick(43, 0); tick(43, 0); tick(43, KB_RAWKEY_W);
+    assert(session.usb_mode == USB_OFF && reads == prior_reads && last.button[7] == 128);
+    tick(0, 0);
+    intercepted = 0;
+#ifdef __PPU__
+    simulate_player_one = 0;
+#endif
+    log_event("KM USB AUTO P1 launch, relaunch, neutral, other game isolation OK");
+#ifndef __PPU__
+    puts("PASS USB AUTO Gamepad Test P1 launch, relaunch, neutral, other game isolation");
 #endif
 }
 
@@ -405,13 +446,22 @@ int main(void) {
     assert(!last.button[0] && kb_blocked == 1 && reads == prior_reads);
     assigned = 0;
     for (int n = 0; n < 100; ++n) tick(11, 0);
-    assert(p1_notice == 1 && session.output.port == 0);
+    assert(p1_notice == 1 && session.output.port == 0 && session.usb_mode == USB_AUTO);
+    assert(auto_notice == 1);
     intercepted = 0; tick(11, KB_RAWKEY_HOME);
-    assert(!last.button[0] && kb_restored == 1);
+    assert(!last.button[0] && !kb_restored);
     tick(11, 0); tick(11, KB_RAWKEY_HOME);
     assert(last.button[0] == 1);
+    assigned = 1;
+    for (int n = 0; n < 100; ++n) tick(11, 0);
+    assert(session.usb_mode == USB_OFF);
+    intercepted = 1;
+    for (int n = 0; n < 502; ++n) tick(11, 0);
+    intercepted = 0; tick(11, KB_RAWKEY_HOME);
+    assert(!last.button[0] && kb_restored == 1);
     tick(0, 0); assert(!last.button[0]);
-    puts("PASS Home/PS, P2 to P1, system focus wait and release");
+    assigned = 0;
+    puts("PASS Home/PS, P2 to P1 to P2, system focus wait and release");
     insert_error = 1; tick(4, 0); tick(4, 0); tick(4, KB_RAWKEY_SPACE);
     assert(session.disabled && !registered);
     tick(0, 0);
@@ -429,6 +479,7 @@ int main(void) {
 #endif
     test_analog();
     test_usb();
+    test_auto();
     log_event("KM session test done");
     return 0;
 }

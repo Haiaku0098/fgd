@@ -190,9 +190,14 @@ int app_frame(App *a, const Inputs *in, int paused) {
         } else if (ACCEPT && !a->notice) {
             virtual_close(&a->output);
             uint8_t mode = a->test_once ? KM_TEST_ARMED : a->usb_once ? KM_USB_ARMED : 0;
-            if (!km_write(KM_TEST_FILE, &mode, sizeof(mode)))
+            uint8_t saved = 0;
+            if (!km_write(KM_TEST_FILE, &mode, sizeof(mode)) ||
+                km_read(KM_TEST_FILE, &saved, sizeof(saved)) != 1 || mode != saved)
                 a->notice = "Mode plugin gagal disimpan. Cek ruang penyimpanan.";
-            else a->notice = launch_game_mapper();
+            else {
+                log_event("Launch mode verified=%02X", (unsigned)mode);
+                a->notice = launch_game_mapper();
+            }
         }
     } else if (a->screen == PROFILES || a->screen == TYPE_ID) {
         game_picker(a, in);

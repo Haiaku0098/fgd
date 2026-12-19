@@ -34,6 +34,7 @@ FILE *__wrap_fopen(const char *path, const char *mode) {
         const char *leaf = path+strlen(KM_DIR);
         assert(!strchr(leaf, '/') && strstr(leaf, ".bin"));
         if ((scenario("no-save") || scenario("wm-storage")) && mode[0]=='w') return NULL;
+        if (scenario("wm-verify") && mode[0]=='r' && !strcmp(path, KM_TEST_FILE)) return NULL;
         return __real_fopen(leaf, mode);
     }
     if (scenario("no-log") || strcmp(path, "/dev_hdd0/tmp/km_phase1.log")) return NULL;

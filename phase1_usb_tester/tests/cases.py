@@ -189,6 +189,7 @@ script("wm-usb", "42 00 40 00 28 00", "Plugin dimuat", "Coba keyboard USB", "web
 script("wm-usb", "42 00 3f 00 40 00 28 00", "Plugin dimuat", "webMAN load request")
 script("wm-test", "42 00 40 00 3f 00 28 00", "Plugin dimuat", "webMAN load request")
 script("wm-ok", "42 00 40 00 40 00 28 00", "Plugin dimuat", "webMAN load request")
+script("wm-verify", "42 00 40 00 28", "Mode plugin gagal", reject=["webMAN load request"])
 script("wm-storage", "42 00 3f 00 28", "Mode plugin gagal", reject=["webMAN load request"])
 script("wm-full", "42 00 28 00", "Slot kosong tidak terdeteksi", reject=["webMAN load request"])
 script("wm-off", "42 00 28 00", "webMAN tidak merespons", reject=["webMAN load request"])

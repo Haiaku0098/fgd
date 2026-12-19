@@ -3,6 +3,8 @@
 #include "virtual_pad.h"
 #include <io/kb.h>
 
+enum { USB_OFF, USB_MANUAL, USB_AUTO };
+
 typedef struct {
     uint32_t pid;
     TitleId title;
@@ -16,7 +18,7 @@ typedef struct {
     int saw_report, saw_action, ticks;
     int kb_notice, kb_wait, config_wait, kb_device;
     int test, phase;
-    int usb_once, overlay, usb_ready, usb_reads, usb_packets, usb_errors;
+    int usb_mode, overlay, usb_ready, usb_reads, usb_packets, usb_errors;
     int64_t usb_start;
     int64_t start_us;
     int retry_ticks, retried, port_poll;
