@@ -97,8 +97,18 @@ s32 ioKbRead(u32 p, KbData *k) {
         unsigned code;
         assert(sscanf(getenv("KEYS")+(flips-1)*2, "%2x", &code) == 1);
         k->nb_keycode = code == 0xff ? 0 : 1;
-        if (code >= 0xe0 && code <= 0xe7) k->mkey._KbMkeyU.mkeys = 1u << (code-0xe0);
-        else k->keycode[0] = code;
+        if (code >= KEY_CTRL && code <= KEY_RGUI) {
+            if (scenario("raw-mod")) k->keycode[0] = code;
+            else if (scenario("flag-mod")) k->keycode[0] = KB_RAWDAT | code;
+            else {
+                k->mkey._KbMkeyU.mkeys = 1u << (code - KEY_CTRL);
+                if (scenario("only-mod")) k->nb_keycode = 0;
+            }
+        } else k->keycode[0] = code;
+        if (code == 0xf9 || code == 0xfa) {
+            k->mkey._KbMkeyU.mkeys = 1;
+            k->keycode[0] = code == 0xf9 ? KB_RAWKEY_ENTER : KEY_RSHIFT;
+        }
         if (code == 0xfc || code == 0xfd) {
             k->mkey._KbMkeyU.mkeys = 2;
             k->nb_keycode = 3;
@@ -311,10 +321,17 @@ int test_local_webman(const char *path, char *out, unsigned capacity) {
         }
         if (scenario("wm-already")) loaded = 1;
     } else {
-        assert(!loaded && (scenario("wm-ok") || scenario("wm-test") || scenario("wm-usb") || scenario("wm-hid")));
-        uint8_t mode;
-        assert(km_read(KM_TEST_FILE, &mode, 1) == 1);
-        assert(mode == (scenario("wm-test") ? KM_TEST_ARMED : scenario("wm-usb") ? KM_USB_ARMED : scenario("wm-hid") ? KM_HID_ARMED : 0));
+        assert(!loaded && (scenario("wm-ok") || scenario("wm-test") || scenario("wm-usb") ||
+                           scenario("wm-hid") || scenario("wm-id")));
+        if (scenario("wm-id")) {
+            uint8_t request[5];
+            assert(km_read(KM_TEST_FILE, request, 5) == 1);
+            assert(hid_device_id(request) == 0x1234abcd);
+        } else {
+            uint8_t mode;
+            assert(km_read(KM_TEST_FILE, &mode, 1) == 1);
+            assert(mode == (scenario("wm-test") ? KM_TEST_ARMED : scenario("wm-usb") ? KM_USB_ARMED : scenario("wm-hid") ? KM_HID_ARMED : 0));
+        }
         assert(!strcmp(path, "/vshplugin.ps3mapi?load_slot=4&prx=" KM_DIR "km_mapper.sprx"));
         loaded = 1;
         puts("webMAN load request");

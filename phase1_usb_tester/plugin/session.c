@@ -44,10 +44,20 @@ static void open_game(Session *s) {
     /* Consume the opt-in on the next game even if it isn't the tester. */
     uint8_t armed = 0, clear = 0;
     int read_mode = km_read(KM_TEST_FILE, &armed, 1);
+    uint32_t usb_id = 0;
+    if (read_mode < 0) {
+        uint8_t request[5];
+        if (km_read(KM_TEST_FILE, request, sizeof(request)) == 1 &&
+            (usb_id = hid_device_id(request)) != 0) {
+            armed = KM_HID_ARMED;
+            read_mode = 1;
+        }
+    }
     if (read_mode == 1 && (armed == KM_TEST_ARMED || armed == KM_USB_ARMED || armed == KM_HID_ARMED)) {
         if (km_write(KM_TEST_FILE, &clear, 1)) {
             s->test = armed == KM_TEST_ARMED && !strcmp(s->title, KM_TEST_ID);
             s->hid_test = armed == KM_HID_ARMED && !strcmp(s->title, KM_TEST_ID);
+            if (s->hid_test) s->hid_usb_id = usb_id;
             s->usb_mode = armed == KM_USB_ARMED ? USB_MANUAL : USB_OFF;
         }
     }

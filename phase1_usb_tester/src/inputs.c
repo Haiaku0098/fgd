@@ -1,4 +1,5 @@
 #include "inputs.h"
+#include "mapper.h"
 #include "diagnostics.h"
 #include <stdio.h>
 #include <string.h>
@@ -69,6 +70,7 @@ int keyboard_report(Inputs *in, int port) {
     }
     /* In PACKET mode a report replaces the whole chord. A NO_EVENT
        report releases the last key. A zero count means no new report. */
+    uint8_t mods = (uint8_t)data.mkey._KbMkeyU.mkeys;
     if (data.nb_keycode > 0) {
         ++in->kb_packets;
         release_keys(in);
@@ -76,7 +78,14 @@ int keyboard_report(Inputs *in, int port) {
             unsigned key = data.keycode[i];
             if (!key) continue;
             if (key < 4) { release_keys(in); return 0; } /* HID rollover */
-            if (key >= 0xe0) continue;
+            /* A RAW packet may also contain an explicit modifier usage.
+               Merge both forms without ever treating L and R as one key. */
+            unsigned usage = key & ~KB_RAWDAT;
+            if (usage >= KEY_CTRL && usage <= KEY_RGUI) {
+                mods |= 1u << (usage - KEY_CTRL);
+                continue;
+            }
+            if (key >= KEY_CTRL) continue;
             in->keys[key] = 1;
 #ifndef KM_VSH
             decode_hid_key(key, in->last_key, sizeof(in->last_key));
@@ -84,9 +93,9 @@ int keyboard_report(Inputs *in, int port) {
         }
     }
     /* A modifier alone can be reported without a regular key. */
-    in->modifiers = (uint8_t)data.mkey._KbMkeyU.mkeys;
+    in->modifiers = mods;
     for (unsigned i = 0; i < 8; ++i)
-        in->keys[0xe0 + i] = !!(in->modifiers & (1u << i));
+        in->keys[KEY_CTRL + i] = !!(in->modifiers & (1u << i));
     return 1;
 }
 

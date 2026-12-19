@@ -57,7 +57,28 @@ static void frame(int x, int y, int w, int h) {
     rect(x+2, y+48, w-4, 1, EDGE);
 }
 
+static void modifier_picker(const App *a) {
+    frame(44, 92, 542, 521);
+    label(65, 106, 20, BLUE, "PILIH TOMBOL KEYBOARD");
+    label(72, 168, 18, MUTED, "Kontrol stik");
+    label(72, 201, 25, INK, "%s", action_name[a->selected]);
+    const char *const names[] = { "Ctrl", "Shift", "Alt" };
+    for (int side = 0; side < 2; ++side) {
+        int x = 72 + side*250;
+        centered(x+117, 265, 19, MUTED, side ? "Kanan" : "Kiri");
+        for (int row = 0; row < 3; ++row) {
+            int y = 301 + row*70;
+            int focus = a->modifier == KEY_CTRL + 4*side + row;
+            panel(x, y, 235, 56, 8, focus ? BLUE : EDGE, focus ? BLUE : EDGE);
+            panel(x+2, y+2, 231, 52, 6, focus ? GLOW : HEAD, focus ? GLOW : HEAD);
+            centered(x+117, y+16, 21, focus ? BLUE : INK, names[row]);
+        }
+    }
+    label(72, 548, 18, MUTED, "Pilih dengan panah tanpa menekan Ctrl, Shift atau Alt.");
+}
+
 static void overview(const App *a) {
+    if (a->screen == MODIFIER) { modifier_picker(a); return; }
     frame(44, 92, 542, 521);
     label(65, 106, 20, INK, "DUALSHOCK 3");
     uint32_t color = a->screen == LIVE ? GREEN : a->screen == CAPTURE ? GOLD : BLUE;
@@ -154,9 +175,13 @@ static void usb(const Inputs *in) {
     else if (in->kb_port < 0) label(68, 176, 20, MUTED, "Belum terhubung");
     else if (!in->kb_mode_ok) label(68, 176, 20, RED, "RAW / PACKET gagal");
     else label(68, 176, 20, INK, "Terakhir    %s", in->last_key);
-    label(68, 227, 20, INK, "Ctrl %d     Shift %d     Alt %d     Mask 0x%02X",
-          !!(in->modifiers&17), !!(in->modifiers&34), !!(in->modifiers&68), in->modifiers);
-    label(68, 279, 20, MUTED, "Paket    %u", in->kb_packets);
+    for (int side = 0; side < 2; ++side) {
+        unsigned bits = (in->modifiers >> (side * 4)) & 7;
+        label(68, 222 + side*45, 19, bits ? GREEN : INK,
+              "%s     Ctrl %d     Shift %d     Alt %d", side ? "Kanan" : "Kiri",
+              !!(bits & 1), !!(bits & 2), !!(bits & 4));
+    }
+    label(68, 331, 20, MUTED, "Paket    %u        Mask 0x%02X", in->kb_packets, in->modifiers);
     if (in->mouse_init) label(630, 176, 20, RED, "INIT ERROR   0x%08X", (unsigned)in->mouse_init);
     else if (in->mouse_port < 0) label(630, 176, 20, MUTED, "Belum terhubung");
     else label(630, 176, 20, INK, "Kiri %d     Kanan %d     Tengah %d     Mask 0x%02X",
@@ -211,6 +236,9 @@ static void controls(const App *a) {
         label(48, 633, 19, GOLD, "%s     %s", action_name[a->selected],
               a->wait_release ? "Lepaskan semua tombol..." : "Tekan tombol keyboard atau klik mouse.");
         label(48, 667, 18, INK, "Esc / O    Batal          Tombol yang sudah dipakai akan ditukar.       Untuk memasang Esc, gunakan F12 di Edit.");
+    } else if (a->screen == MODIFIER) {
+        label(48, 633, 19, BLUE, "Panah / D-pad    Pilih tombol dan sisi         Enter / X    Pasang         Esc / O    Batal");
+        label(48, 667, 18, INK, "Tombol yang sudah dipakai akan ditukar. Simpan perubahan di layar Edit dengan F2.");
     } else if (a->screen == RESET) {
         label(48, 633, 19, GOLD, "Kembalikan semua pengaturan ke bawaan?");
         label(48, 667, 18, INK, "Enter / X    Ya             Esc / O    Batal");
@@ -220,7 +248,7 @@ static void controls(const App *a) {
     } else {
         if (a->notice) label(48, 633, 18, GOLD, "%s", a->notice);
         else if (a->swapped >= 0) label(48, 633, 18, GOLD, "Ditukar dengan %s", action_name[a->swapped]);
-        else label(48, 633, 18, BLUE, "Atas / bawah    Pilih         Kiri / kanan atau L1 / R1    Kategori         Del    Hapus key         Bksp    Hapus klik");
+        else label(48, 633, 18, BLUE, "Atas / bawah  Pilih     Kiri / kanan  Kategori     F4 / R3  Ctrl, Shift, Alt     Del  Hapus key     Bksp  Hapus klik");
         label(48, 667, 18, INK, "Enter / X  Ubah      F2 / Segitiga  Simpan      F3 / Kotak  GTA V PC      F10  Profil      F11  Mode      Esc / O  Kembali");
     }
 }
@@ -277,15 +305,22 @@ static void launch_screen(const App *a) {
     label(454, 380, 19, usb ? GOLD : BLUE, "F7   USB game   %s", usb ? "AKTIF" : "");
     label(810, 380, 19, hid ? GOLD : BLUE, "F8   Uji HID   %s", hid ? "AKTIF" : "");
     label(76, 423, 19, INK, "%s", hid ?
-          "Gamepad Test P1 saja. Uji WASD 45 detik pada keyboard USB kabel. Siapkan stik fisik." :
+          "Gamepad Test P1 saja. Uji WASD, Ctrl, Shift dan Alt selama 45 detik. Siapkan stik fisik." :
           usb ? "Khusus game berikutnya. Coba baca keyboard saat K1. Mouse dinonaktifkan." :
           analog ? "Khusus Gamepad Test di P1. Analog kanan bergerak ke kanan, ke kiri, lalu ke tengah." :
           "Gamepad Test P1 memakai USB AUTO. Pilih F8 untuk mencoba HID jika muncul K5.");
     label(76, 460, 18, MUTED, "%s", hid ?
           "Setelah Esc dua kali, lepas keyboard. Buka Gamepad Test dengan stik. Pasang saat H1." :
           "Setelah notifikasi siap, tekan Esc dua kali. Buka aplikasi yang akan diuji.");
-    panel(72, 515, 1136, 67, 6, GLOW, GLOW);
-    label(95, 537, 20, a->notice ? GOLD : INK, "%s", a->notice ? a->notice :
+    int incomplete = hid && a->usb_id[0] && strlen(a->usb_id) < 8;
+    if (hid) {
+        label(76, 498, 17, a->usb_id[0] ? GOLD : BLUE, "ID USB opsional    %s",
+              a->usb_id[0] ? a->usb_id : "Auto");
+        label(440, 498, 17, MUTED, "Ketik 4 digit VID lalu 4 digit PID     Bksp  Koreksi     Del  Auto");
+    }
+    panel(72, 535, 1136, 60, 6, GLOW, GLOW);
+    label(95, 553, 20, a->notice || incomplete ? GOLD : INK, "%s", a->notice ? a->notice :
+          incomplete ? "Lengkapi 8 digit ID (0-9, A-F) atau tekan Del untuk Auto." :
           hid ? "Enter / X    Uji HID sekali di Gamepad Test" :
           usb ? "Enter / X    Coba keyboard USB untuk satu game" :
           analog ? "Enter / X    Aktifkan plugin dan uji analog" : "Enter / X    Aktifkan plugin");

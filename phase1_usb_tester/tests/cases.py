@@ -89,6 +89,23 @@ script("cancel", "00 3a 00 28 28 00 29 00 3a 00 e1", "menu 5 screen3",
        "menu 7 screen2", "state 11 X1", reject=["Belum disimpan"], at=6)
 script("swap", "3a 00 28 00 15 00 3a 00 15 00 e1", "Ditukar dengan Circle", "state 9 X1", "state 11 X0")
 script("modifier", "3a 00 28 00 e5 00 3a 00 e5 00 e0", "R Shift", "state 9 X1", "state 11 X0 L31")
+for k in ("e0", "e1", "e2", "e4", "e5", "e6"):
+    for style in ("raw-mod", "flag-mod", "only-mod"):
+        script(style, f"3a 00 28 00 {k} 00 3a 00 {k} 00", f"key{k}",
+               "menu 5 screen2", "state 9 X1", "state 10 X0")
+    script("only-mod", f"3a 00 28 {k} 00 3a 00 {k} 00", f"key{k}", "menu 4 screen2", "state 8 X1")
+    script("quick-mod", f"3a 00 28 {k} 00 3a 00 {k} 00", f"key{k}", "state 8 X1", "state 9 X0")
+script("held-mod", "3a 00 f9 e0 00 e6", "menu 4 screen3", "menu 6 screen2", "keye6")
+script("sides", "3d e2 e4 fa 00", "2 Kiri     Ctrl 0     Shift 0     Alt 1",
+       "3 Kanan     Ctrl 1     Shift 0     Alt 0", "4 Paket    4        Mask 0x21", at=4)
+script("pick-cancel", "3a 00 3d 00 51 00 29", "menu 3 screen9", "menu 7 screen2",
+       reject=["Belum disimpan"])
+script("pick-mod", "3a 00 3d 00 51 00 4f 00 28 00 3b 00 3a 00 e6 00 e2",
+       "menu 7 screen9", "menu 9 screen2", "R Alt", "keye6", "Profil tersimpan",
+       "state 15 X1", "state 17 X0", at=7)
+script("pick-reload", "e6 00 e2", "state 1 X1", "state 3 X0", keep=True)
+script("pick-swap", "3a 00 3d 00 52 00 28 00 3a 00 e0 00 e1", "Ditukar dengan L3",
+       "state 11 X1 L30", "state 13 X0 L31")
 script("capture-enter", "3a 00 28 00 28 00 3a 00 28", "state 9 X1", "key28")
 script("capture-f1", "3a 00 28 00 3a 00 3a 00 3a 00 fe", "state 9 X1", "menu 11 screen2")
 script("capture-esc", "00 3a 00 45 00 3a 00 29", "state 8 X1", "Esc dipasang")
@@ -192,6 +209,10 @@ script("wm-ok", "42 00 40 00 40 00 28 00", "Plugin dimuat", "webMAN load request
 script("wm-hid", "42 00 41 00 28 00", "Plugin dimuat", "Uji HID sekali", "webMAN load request", at=4)
 script("wm-hid", "42 00 40 00 41 00 28 00", "Plugin dimuat", "webMAN load request")
 script("wm-ok", "42 00 41 00 41 00 28 00", "Plugin dimuat", "webMAN load request")
+script("wm-id", "42 00 41 00 1e 1f 20 21 04 05 06 08 2a 07 00 28", "1234ABCD", "Plugin dimuat", at=14)
+script("wm-id", "42 00 41 00 1e 1f 28", "Lengkapi 8 digit", reject=["webMAN load request"])
+script("wm-id", "42 00 41 00 1e 1f 20 21 27 00 27 00 27 00 27 00 28", "tidak valid", reject=["webMAN load request"])
+script("wm-hid", "42 00 41 00 1e 1f 4c 00 28", "ID USB opsional    Auto", "Plugin dimuat")
 script("wm-verify", "42 00 40 00 28", "Mode plugin gagal", reject=["webMAN load request"])
 script("wm-storage", "42 00 3f 00 28", "Mode plugin gagal", reject=["webMAN load request"])
 script("wm-full", "42 00 28 00", "Slot kosong tidak terdeteksi", reject=["webMAN load request"])

@@ -20,6 +20,7 @@ typedef struct {
     int kb_notice, kb_wait, config_wait, kb_device;
     int test, phase;
     int hid_test, hid_state;
+    uint32_t hid_usb_id;
     int64_t hid_start;
     int usb_mode, overlay, usb_ready, usb_reads, usb_packets, usb_errors;
     int views, initial_views, views_known;

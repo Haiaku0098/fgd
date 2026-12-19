@@ -38,12 +38,16 @@ static int any_pressed(const Inputs *in) {
     return 0;
 }
 
+static void assign_key(App *a, unsigned key) {
+    a->swapped = bind_input(a->profile.key, a->selected, key);
+    a->screen = EDIT;
+    a->notice = NULL;
+}
+
 static void capture(App *a, const Inputs *in) {
     for (int k = 4; k <= KEY_RGUI; ++k) {
         if (!in->keys[k] || a->previous[k]) continue;
-        a->swapped = bind_input(a->profile.key, a->selected, k);
-        a->screen = EDIT;
-        a->notice = NULL;
+        assign_key(a, k);
         return;
     }
     for (int i = 0; i < 8; ++i) {
@@ -125,6 +129,19 @@ static void game_picker(App *a, const Inputs *in) {
     }
 }
 
+/* In the picker, the low two bits are the row and bit 2 of the
+   usage offset selects the right-hand column. No modifier input needed. */
+static void pick_modifier(App *a, const Inputs *in) {
+    if (BACK || HIT(F4)) a->screen = EDIT;
+    else if (ACCEPT) assign_key(a, a->modifier);
+    else if (HIT(LEFT_ARROW) || HIT(RIGHT_ARROW) || PAD(PAD_CTRL_LEFT | PAD_CTRL_RIGHT))
+        a->modifier ^= 4;
+    else if (HIT(UP_ARROW) || PAD(PAD_CTRL_UP))
+        a->modifier += (a->modifier & 3) == 0 ? 2 : -1;
+    else if (HIT(DOWN_ARROW) || PAD(PAD_CTRL_DOWN))
+        a->modifier += (a->modifier & 3) == 2 ? -2 : 1;
+}
+
 static void edit(App *a, const Inputs *in) {
     if (BACK || HIT(F1)) {
         a->screen = LIVE;
@@ -145,8 +162,15 @@ static void edit(App *a, const Inputs *in) {
     } else if (HIT(RIGHT_ARROW) || PAD(PAD_CTRL_R1 << 8) || PAD(PAD_CTRL_RIGHT)) {
         a->category = (a->category + 1) % CATEGORIES;
         row = category_start[a->category];
-    } else if (ACCEPT) { a->screen = CAPTURE; a->wait_release = 1; }
-    else if (HIT(DELETE)) p->key[row] = 0;
+    } else if (ACCEPT) {
+        a->screen = CAPTURE;
+        a->wait_release = 1;
+        a->held_mods = in->modifiers;
+    } else if (HIT(F4) || PAD(PAD_CTRL_R3)) {
+        unsigned key = p->key[row];
+        a->modifier = (key >= KEY_CTRL && key <= KEY_RALT && key != KEY_GUI) ? key : KEY_CTRL;
+        a->screen = MODIFIER;
+    } else if (HIT(DELETE)) p->key[row] = 0;
     else if (HIT(BS)) p->mouse[row] = 0;
     else if (SAVE) { a->swapped = -1; save(a); return; }
     else if (HIT(F3) || PAD(PAD_CTRL_SQUARE << 8)) a->screen = RESET;
@@ -167,15 +191,74 @@ static void edit(App *a, const Inputs *in) {
     a->swapped = -1;
 }
 
+static void edit_usb_id(App *a, const Inputs *in) {
+    size_t len = strlen(a->usb_id);
+    if (HIT(DELETE)) a->usb_id[0] = 0;
+    else if (HIT(BS) && len) a->usb_id[len - 1] = 0;
+    else if (len < 8) {
+        for (int k = KB_RAWKEY_A; k <= KB_RAWKEY_0; ++k) {
+            if (!in->keys[k] || a->previous[k] || (k > KB_RAWKEY_F && k < KB_RAWKEY_1)) continue;
+            a->usb_id[len] = k <= KB_RAWKEY_F ? 'A' + k - KB_RAWKEY_A :
+                             k == KB_RAWKEY_0 ? '0' : '1' + k - KB_RAWKEY_1;
+            a->usb_id[len + 1] = 0;
+            break;
+        }
+    }
+}
+
+static void launch(App *a) {
+    uint8_t request[5] = {a->launch_mode}, saved[5];
+    unsigned size = 1;
+    if (a->launch_mode == KM_HID_ARMED && a->usb_id[0]) {
+        if (strlen(a->usb_id) != 8) return;
+        for (int i = 0; i < 8; ++i) {
+            char c = a->usb_id[i];
+            unsigned n = c <= '9' ? c - '0' : c - 'A' + 10;
+            request[1 + i / 2] |= n << (i % 2 ? 0 : 4);
+        }
+        if (!hid_device_id(request)) {
+            a->notice = "VID atau PID tidak valid. Tekan Esc dan ulangi F9.";
+            return;
+        }
+        size = sizeof(request);
+    }
+    virtual_close(&a->output);
+    if (!km_write(KM_TEST_FILE, request, size) ||
+        km_read(KM_TEST_FILE, saved, size) != 1 || memcmp(request, saved, size))
+        a->notice = "Mode plugin gagal disimpan. Cek ruang penyimpanan.";
+    else {
+        log_event("Launch mode verified=%02X", (unsigned)a->launch_mode);
+        a->notice = launch_game_mapper();
+    }
+}
+
 int app_frame(App *a, const Inputs *in, int paused) {
     int quit = 0;
     neutral_pad(&a->pad);
     a->paused = paused;
     if (paused) {
         a->wait_release = 1;
-        if (a->screen == CAPTURE || a->screen == RESET) a->screen = EDIT;
+        if (a->screen == CAPTURE || a->screen == RESET || a->screen == MODIFIER) a->screen = EDIT;
     } else if (a->wait_release) {
         a->wait_release = any_pressed(in);
+        /* Some reports update only mkey, leaving the previous Enter/X
+           down. Take a new modifier even when no neutral frame arrived.
+           Never bind a modifier held before entering capture. */
+        if (a->screen == CAPTURE) {
+            a->held_mods &= in->modifiers;
+            if (in->modifiers && !a->held_mods && !in->buttons &&
+                !(in->pad_buttons & ~(PAD_CTRL_CROSS << 8))) {
+                int other = 0;
+                for (int k = 4; k < KEY_CTRL; ++k)
+                    if (k != KB_RAWKEY_ENTER && in->keys[k]) other = 1;
+                if (!other) {
+                    assign_key(a, KEY_CTRL + __builtin_ctz((unsigned)in->modifiers));
+                    a->wait_release = 0;
+                }
+            }
+        }
+    } else if (a->screen == MODIFIER) {
+        pick_modifier(a, in);
     } else if (a->screen == LAUNCH) {
         if (BACK) {
             a->screen = LIVE;
@@ -187,18 +270,9 @@ int app_frame(App *a, const Inputs *in, int paused) {
             a->launch_mode = a->launch_mode == KM_USB_ARMED ? 0 : KM_USB_ARMED;
         } else if (!a->notice && HIT(F8)) {
             a->launch_mode = a->launch_mode == KM_HID_ARMED ? 0 : KM_HID_ARMED;
-        } else if (ACCEPT && !a->notice) {
-            virtual_close(&a->output);
-            uint8_t mode = a->launch_mode;
-            uint8_t saved = 0;
-            if (!km_write(KM_TEST_FILE, &mode, sizeof(mode)) ||
-                km_read(KM_TEST_FILE, &saved, sizeof(saved)) != 1 || mode != saved)
-                a->notice = "Mode plugin gagal disimpan. Cek ruang penyimpanan.";
-            else {
-                log_event("Launch mode verified=%02X", (unsigned)mode);
-                a->notice = launch_game_mapper();
-            }
-        }
+            a->usb_id[0] = 0;
+        } else if (ACCEPT && !a->notice) launch(a);
+        else if (!a->notice && a->launch_mode == KM_HID_ARMED) edit_usb_id(a, in);
     } else if (a->screen == PROFILES || a->screen == TYPE_ID) {
         game_picker(a, in);
     } else if (a->screen == CAPTURE) {

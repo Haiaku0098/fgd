@@ -63,7 +63,7 @@ const char *key_name(unsigned k, char text[8]) {
         [0x2a] = "Bksp", [0x2b] = "Tab", [0x2c] = "Spasi", [0x2d] = "-/_",
         [0x2e] = "=/+", [0x39] = "Caps", [0x4c] = "Del", [0x4f] = "Kanan",
         [0x50] = "Kiri", [0x51] = "Bawah", [0x52] = "Atas",
-        [KEY_CTRL] = "Ctrl", [KEY_SHIFT] = "Shift", [KEY_ALT] = "Alt", [KEY_GUI] = "Meta",
+        [KEY_CTRL] = "L Ctrl", [KEY_SHIFT] = "L Shift", [KEY_ALT] = "L Alt", [KEY_GUI] = "Meta",
         [KEY_RCTRL] = "R Ctrl", [KEY_RSHIFT] = "R Shift", [KEY_RALT] = "R Alt", [KEY_RGUI] = "R Meta",
         [0x2f] = "[", [0x30] = "]", [0x31] = "\\", [0x32] = "#", [0x33] = ";", [0x34] = "'",
         [0x35] = "`", [0x36] = ",", [0x37] = ".", [0x38] = "/", [0x46] = "PrtSc",

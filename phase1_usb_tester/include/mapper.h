@@ -38,6 +38,14 @@ const char *key_name(unsigned key, char text[8]);
 #define KM_TEST_ARMED 0x23
 #define KM_USB_ARMED 0x24
 #define KM_HID_ARMED 0x27
+/* An explicit USB match is a one-shot, five-byte request. Use a fixed
+   byte order so the launcher, VSH module and host tests agree. */
+static inline uint32_t hid_device_id(const uint8_t request[5]) {
+    unsigned vid = request[1] * 256u + request[2], pid = request[3] * 256u + request[4];
+    if (request[0] != KM_HID_ARMED || !vid || !pid || vid == 0xffff || pid == 0xffff)
+        return 0;
+    return (vid << 16) | pid;
+}
 typedef char TitleId[10];
 typedef struct { TitleId ids[KM_HISTORY]; } TitleList;
 int title_valid(const char *id);

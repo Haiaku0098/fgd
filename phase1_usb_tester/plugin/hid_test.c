@@ -24,7 +24,7 @@ void hid_step(Session *s) {
     } else if (game_views() & ~VIEW_DIALOG) {
         status = HID_MENU;
     } else if (!s->hid_state) {
-        status = hid_begin(now);
+        status = hid_begin(now, s->hid_usb_id);
     } else {
         status = hid_poll(now, &pad);
     }
@@ -35,10 +35,22 @@ void hid_step(Session *s) {
     log_event("HID status=%d", (int)status);
     char error[96];
     switch (status) {
-    case HID_WAIT: game_notice("KM | H1 | Stik P1 | Pasang keyboard sekarang, tunggu H2"); break;
-    case HID_READY: game_notice("KM | H2 | Keyboard HID siap | Coba W A S D"); break;
-    case HID_MOVED: game_notice("KM | H3 | Arah diterima stik | Lihat analog kiri"); break;
-    case HID_NONE: game_notice("KM | H4 | PS3 belum memberi driver akses ke keyboard HID"); break;
+    case HID_WAIT:
+        game_notice(s->hid_usb_id ? "KM | H1 | P1 VID/PID | Pasang keyboard sekarang" :
+                                    "KM | H1 | P1 Auto | Pasang keyboard sekarang");
+        break;
+    case HID_READY: game_notice("KM | H2 | Coba WASD, Ctrl, Shift dan Alt"); break;
+    case HID_MOVED: game_notice("KM | H3 | Input dikirim ke P1 | Lihat Gamepad Test"); break;
+    case HID_NONE:
+        switch (hid_reason()) {
+        case 'A': game_notice("KM | H4-A | Tidak ada perangkat yang ditawarkan USB"); break;
+        case 'B': game_notice("KM | H4-B | Deskripsi USB tidak lengkap"); break;
+        case 'C': game_notice("KM | H4-C | Hanya perangkat non-HID atau campuran"); break;
+        case 'D': game_notice("KM | H4-D | HID ada, mode Boot Keyboard tidak ada"); break;
+        case 'E': game_notice("KM | H4-E | Keyboard cocok, belum diserahkan PS3"); break;
+        case 'F': game_notice("KM | H4-F | Antarmuka berubah saat penyambungan"); break;
+        }
+        break;
     case HID_ERROR:
         snprintf(error, sizeof(error), "KM | H5 | USB gagal %08X", hid_error());
         game_notice(error);
