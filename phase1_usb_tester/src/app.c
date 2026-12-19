@@ -182,14 +182,14 @@ int app_frame(App *a, const Inputs *in, int paused) {
             a->wait_release = 1;
             a->notice = NULL;
         } else if (!a->notice && (HIT(F6) || PAD(PAD_CTRL_SQUARE << 8))) {
-            a->test_once ^= 1;
-            a->usb_once = 0;
+            a->launch_mode = a->launch_mode == KM_TEST_ARMED ? 0 : KM_TEST_ARMED;
         } else if (!a->notice && HIT(F7)) {
-            a->usb_once ^= 1;
-            a->test_once = 0;
+            a->launch_mode = a->launch_mode == KM_USB_ARMED ? 0 : KM_USB_ARMED;
+        } else if (!a->notice && HIT(F8)) {
+            a->launch_mode = a->launch_mode == KM_HID_ARMED ? 0 : KM_HID_ARMED;
         } else if (ACCEPT && !a->notice) {
             virtual_close(&a->output);
-            uint8_t mode = a->test_once ? KM_TEST_ARMED : a->usb_once ? KM_USB_ARMED : 0;
+            uint8_t mode = a->launch_mode;
             uint8_t saved = 0;
             if (!km_write(KM_TEST_FILE, &mode, sizeof(mode)) ||
                 km_read(KM_TEST_FILE, &saved, sizeof(saved)) != 1 || mode != saved)
@@ -239,7 +239,7 @@ int app_frame(App *a, const Inputs *in, int paused) {
     } else if (shortcut(a, in, KB_RAWKEY_F9) || PAD(PAD_CTRL_TRIANGLE << 8)) {
         if (can_switch(a)) {
             a->notice = NULL;
-            a->usb_once = a->test_once = 0;
+            a->launch_mode = 0;
             a->screen = LAUNCH;
         }
     } else if (shortcut(a, in, KB_RAWKEY_F2) && memcmp(&a->profile, &a->saved, sizeof(Profile))) {

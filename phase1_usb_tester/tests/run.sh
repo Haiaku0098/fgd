@@ -8,7 +8,7 @@ flags=(-std=gnu99 -g -O1 -Wall -Wextra -Werror -fno-omit-frame-pointer -no-pie
        -fsanitize=address,undefined -Itests/mocks -Iinclude -idirafter "$PSL1GHT/ppu/include")
 gcc "${flags[@]}" -Wno-unused-parameter -c tests/host.c -o "$tmp/host.o"
 gcc "${flags[@]}" src/*.c "$tmp/host.o" -Wl,--wrap=fopen,--wrap=usleep,--wrap=label,--wrap=app_frame -o "$tmp/test"
-gcc "${flags[@]}" -Wno-unused-parameter -DKM_VSH -Iplugin tests/session.c plugin/session.c \
+gcc "${flags[@]}" -Wno-unused-parameter -DKM_VSH -Iplugin tests/session.c plugin/session.c plugin/hid.c \
     src/{inputs,mapper,profile,virtual_pad}.c -o "$tmp/session"
 cp tests/cases.py "$tmp/"
 cd "$tmp"

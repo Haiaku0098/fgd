@@ -7,6 +7,13 @@
 #include <lv2/systime.h>
 #include <io/mouse.h>
 #include "session.h"
+#include "hid.h"
+#ifndef __PPU__
+#undef ATTRIBUTE_PRXPTR
+#define ATTRIBUTE_PRXPTR
+#define __PPU_ASM_H__
+#endif
+#include <usb/usb.h>
 #include "diagnostics.h"
 #ifdef __PPU__
 #include <sys/process.h>
@@ -445,6 +452,151 @@ static void test_views(void) {
 #endif
 }
 
+/* A USB service offering a boot keyboard to the registered driver.
+   Production PRX uses the SDK imports. RPCS3 still supplies pad readback. */
+static usbLddOps *driver;
+static int control_stage, driver_error, control_error, report_size = 8;
+static int usb_init_result, usb_end_count;
+static unsigned char packet[8];
+static usbDoneCallback delayed;
+static int delay_done;
+static usbConfigDescriptor config = { .bLength=9, .bNumInterfaces=1, .bConfigurationValue=1 };
+static usbInterfaceDescriptor iface = { .bLength=9, .bNumEndpoints=1, .bInterfaceClass=3,
+                                         .bInterfaceSubClass=1, .bInterfaceProtocol=1 };
+s32 usbInit(void) { return usb_init_result; }
+s32 usbEnd(void) { assert(!driver); ++usb_end_count; return 0; }
+s32 usbRegisterLdd(usbLddOps *ops) {
+    assert(!driver);
+    if (driver_error) return driver_error;
+    driver = ops;
+    return 0;
+}
+s32 usbUnregisterLdd(usbLddOps *ops) {
+    assert(driver == ops);
+    driver = NULL;
+    return 0;
+}
+void *usbScanStaticDescriptor(s32 id, void *pos, unsigned char type) {
+    if (type == USB_DESCRIPTOR_TYPE_CONFIG && !pos) return &config;
+    if (type == USB_DESCRIPTOR_TYPE_INTERFACE && pos == &config) return &iface;
+    return NULL;
+}
+s32 usbOpenPipe(s32 id, usbEndpointDescriptor *endpoint) {
+    assert(id == 9 && !endpoint);
+    control_stage = 0;
+    return 11;
+}
+s32 usbClosePipe(s32 pipe) { assert(pipe == 11); return 0; }
+s32 usbControlTransfer(s32 pipe, usbDeviceRequest *r, void *data, usbDoneCallback cb, void *arg) {
+    assert(pipe == 11 && r->wIndex == 0);
+    if (control_error) return control_error;
+    if (control_stage == 0) {
+        assert(!data && !r->bmRequestType && r->bRequest == 9 && r->wValue == 1);
+        control_stage++;
+    } else if (control_stage == 1) {
+        assert(!data && r->bmRequestType == 0x21 && r->bRequest == 11 && !r->wValue);
+        control_stage++;
+    } else {
+        assert(r->bmRequestType == 0xa1 && r->bRequest == 1 && r->wLength == 8 && r->wValue == 0x100);
+        memcpy(data, packet, 8);
+    }
+    if (delay_done) delayed = cb;
+    else cb(0, data ? report_size : 0, arg);
+    return 0;
+}
+
+static void test_hid(void) {
+    Pad pad;
+    usb_init_result = USB_ERR_ALREADY_INITIALIZED;
+    assert(hid_begin(0) == HID_WAIT && driver && !hid_can_unload());
+    iface.bInterfaceClass = 8; /* Never select mass storage. */
+    assert(driver->probe(9) == USB_PROBE_FAILED);
+    iface.bInterfaceClass = 3;
+    iface.bInterfaceProtocol = 2;
+    assert(driver->probe(9) == USB_PROBE_FAILED);
+    iface.bInterfaceProtocol = 1;
+    config.bNumInterfaces = 2;
+    assert(driver->probe(9) == USB_PROBE_FAILED);
+    config.bNumInterfaces = 1;
+    assert(hid_poll(25000000, &pad) == HID_NONE && !driver && !usb_end_count);
+    usb_init_result = 0;
+    driver_error = USB_ERR_FATAL;
+    assert(hid_begin(0) == HID_ERROR && hid_error() == USB_ERR_FATAL && usb_end_count == 1);
+    driver_error = 0;
+    assert(hid_begin(0) == HID_WAIT && driver->attach(9) == 0);
+    control_error = USB_ERR_INVALID_PARAM;
+    assert(hid_poll(1, &pad) == HID_ERROR && !driver);
+    control_error = 0;
+    assert(hid_begin(0) == HID_WAIT && driver->attach(9) == 0);
+    delay_done = 1;
+    assert(hid_poll(1, &pad) == HID_WAIT);
+    assert(hid_poll(800000, &pad) == HID_ERROR && !driver && !hid_can_unload());
+    delayed(0, 0, NULL);
+    delay_done = 0;
+    hid_end();
+    assert(hid_can_unload());
+    assert(hid_begin(0) == HID_WAIT && driver->attach(9) == 0);
+    report_size = 3;
+    for (int i = 0; i < 3; i++) assert(hid_poll(i, &pad) == HID_WAIT);
+    assert(hid_poll(7, &pad) == HID_BAD && pad.ly == 128 && !driver);
+    report_size = 8;
+    assert(hid_begin(0) == HID_WAIT && driver->attach(9) == 0);
+    assert(hid_poll(45000000, &pad) == HID_TIMEOUT && !driver);
+    assert(hid_begin(0) == HID_WAIT && driver->attach(9) == 0);
+    driver->detach(9);
+    assert(hid_poll(5, &pad) == HID_LEFT && !driver);
+
+#ifdef __PPU__
+    simulate_player_one = 1;
+#else
+    assigned = 0;
+#endif
+    uint8_t mode = KM_HID_ARMED;
+    strcpy(title, "BLES01976");
+    assert(km_write(KM_TEST_FILE, &mode, 1));
+    tick(61, 0); tick(61, 0);
+    assert(!session.hid_test && !driver);
+    tick(0, 0);
+    strcpy(title, KM_TEST_ID);
+    assert(km_write(KM_TEST_FILE, &mode, 1));
+    intercepted = 1;
+    loaded_views = VIEW_DIALOG;
+    int old_reads = reads;
+    tick(62, 0); tick(62, 0);
+    assert(session.hid_test && !driver);
+    session.hid_start = sysGetSystemTime() - 2000000;
+    tick(62, 0);
+    assert(session.hid_state == HID_WAIT && driver && driver->attach(9) == 0);
+    assert(driver->attach(10) == USB_ATTACH_FAILED);
+    for (int i = 0; i < 4; ++i) tick(62, 0);
+    assert(session.hid_state == HID_READY && last.button[7] == 128);
+    packet[2] = KB_RAWKEY_W; packet[3] = KB_RAWKEY_D;
+    tick(62, 0); tick(62, 0);
+    assert(session.hid_state == HID_MOVED && last.button[7] == 0 && last.button[6] == 255);
+    packet[4] = 1; /* HID rollover */
+    tick(62, 0); tick(62, 0);
+    assert(last.button[7] == 128 && last.button[6] == 128);
+    memset(packet, 0, sizeof(packet));
+    packet[2] = KB_RAWKEY_S;
+    tick(62, 0); tick(62, 0);
+    assert(last.button[7] == 255);
+    menu = 1; tick(62, 0);
+    assert(!driver && session.hid_state == HID_MENU && last.button[7] == 128);
+    assert(reads == old_reads);
+    tick(0, 0);
+    intercepted = menu = loaded_views = 0;
+    tick(63, 0); tick(63, 0);
+    assert(!session.hid_test && !driver && session.usb_mode == USB_AUTO);
+    tick(0, 0);
+#ifdef __PPU__
+    simulate_player_one = 0;
+#endif
+    log_event("KM HID F8 simulated USB to LDD, P1, menu, unplug and one-shot OK");
+#ifndef __PPU__
+    puts("PASS HID boot driver, descriptors, callbacks, errors, WASD, menu, detach and one-shot");
+#endif
+}
+
 int main(void) {
     log_event("KM session test started");
     strcpy(title, "KMUSB0001");
@@ -545,6 +697,7 @@ int main(void) {
     test_usb();
     test_auto();
     test_views();
+    test_hid();
     log_event("KM session test done");
     return 0;
 }

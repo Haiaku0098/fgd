@@ -8,6 +8,7 @@
 #include <vsh/vsh.h>
 #include <vsh/plugin.h>
 #include "session.h"
+#include "hid.h"
 #include "diagnostics.h"
 
 SYS_MODULE_INFO(km_mapper, SYS_MODULE_ATTR_EXCLUSIVE_LOAD, KM_MAJOR, KM_MINOR);
@@ -113,5 +114,8 @@ int km_stop(size_t args, void *argp) {
     (void)args;
     (void)argp;
     vshPluginThreadStop(&worker);
+    /* Do not unload code while the USB service still owns a callback. */
+    if (!hid_can_unload()) return SYS_PRX_STOP_FAIL;
+    hid_end();
     return SYS_PRX_STOP_OK;
 }

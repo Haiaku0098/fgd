@@ -1,4 +1,5 @@
 #include "session.h"
+#include "hid.h"
 #include "diagnostics.h"
 #include <io/pad.h>
 #include <io/mouse.h>
@@ -23,6 +24,7 @@ static void restore_keyboard(Session *s) {
 void session_stop(Session *s) {
     if (s->active) {
         virtual_close(&s->output);
+        if (s->hid_test) hid_end();
         restore_keyboard(s);
         if (s->own_mouse) ioMouseEnd();
         if (s->own_kb) ioKbEnd();
@@ -42,9 +44,10 @@ static void open_game(Session *s) {
     /* Consume the opt-in on the next game even if it isn't the tester. */
     uint8_t armed = 0, clear = 0;
     int read_mode = km_read(KM_TEST_FILE, &armed, 1);
-    if (read_mode == 1 && (armed == KM_TEST_ARMED || armed == KM_USB_ARMED)) {
+    if (read_mode == 1 && (armed == KM_TEST_ARMED || armed == KM_USB_ARMED || armed == KM_HID_ARMED)) {
         if (km_write(KM_TEST_FILE, &clear, 1)) {
             s->test = armed == KM_TEST_ARMED && !strcmp(s->title, KM_TEST_ID);
+            s->hid_test = armed == KM_HID_ARMED && !strcmp(s->title, KM_TEST_ID);
             s->usb_mode = armed == KM_USB_ARMED ? USB_MANUAL : USB_OFF;
         }
     }
@@ -61,11 +64,11 @@ static void open_game(Session *s) {
         s->own_pad = pad == 0;
         if (pad && ioPadGetInfo2(&p) == 0) pad = 0;
     }
-    if (ioKbGetInfo(&k)) {
+    if (!s->hid_test && ioKbGetInfo(&k)) {
         kb = ioKbInit(MAX_PORT_NUM);
         s->own_kb = kb == 0;
     }
-    if (!s->usb_mode && ioMouseGetInfo(&m)) {
+    if (!s->hid_test && !s->usb_mode && ioMouseGetInfo(&m)) {
         mouse = ioMouseInit(MAX_PORT_NUM);
         s->own_mouse = mouse == 0;
     }
@@ -79,6 +82,13 @@ static void open_game(Session *s) {
    Leave F6 independent and keep the normal focus policy in other games. */
 static void announce_pad(Session *s) {
     char text[112];
+    if (s->hid_test) {
+        if (!s->ticks) {
+            s->hid_start = sysGetSystemTime();
+            game_notice("KM v" KM_VERSION " GMPADTEST | F8 HID | Tunggu H1");
+        }
+        return;
+    }
     int tester_usb = !s->test && s->output.port == 0 && !strcmp(s->title, KM_TEST_ID);
     if (s->usb_mode == USB_AUTO && !tester_usb) {
         restore_keyboard(s);
@@ -240,7 +250,7 @@ static void usb_status(Session *s) {
         s->kb_device < 0 ? "K0 | Port keyboard tidak terlihat" :
         !s->input.kb_mode_ok || s->kb_read_error || !s->usb_reads ? "K2 | Gagal membaca keyboard" :
         s->usb_packets ? "K6 | Tombol terbaca, belum ada gerakan | Cek profil" :
-        "K5 | Data keyboard kosong | Coba cabut dan pasang keyboard";
+        "K5 | Belum ada tombol | Coba F8 di menu F9";
     const char *mode = s->usb_mode == USB_AUTO ? "AUTO" : "F7";
     log_event("USB %s reads=%d errors=%d active=%d flags=%d overlay=%d | %s",
               mode, s->usb_reads, s->usb_errors, s->usb_packets, s->kb_intercept, s->overlay, status);
@@ -359,6 +369,51 @@ static void emit(Session *s) {
     }
 }
 
+/* F8 has its own short-lived input path. No keyboard-library polling,
+   no mouse, no automatic demo. Leave the physical pad available for exit. */
+static void hid_step(Session *s) {
+    Pad pad;
+    neutral_pad(&pad);
+    int64_t now = sysGetSystemTime();
+    TitleId id = {0};
+    HidStatus status = HID_IDLE;
+    if (s->hid_state >= HID_NONE) return;
+    if (s->output.port != 0 || !game_title(id) || strcmp(id, KM_TEST_ID) ||
+        ioPadLddGetPortNo(s->output.handle) != 0) {
+        status = HID_MENU;
+    } else if (now - s->hid_start < 1800000) {
+        virtual_send(&s->output, &pad);
+        return;
+    } else if (game_views() & ~VIEW_DIALOG) {
+        status = HID_MENU;
+    } else if (!s->hid_state) {
+        status = hid_begin(now);
+    } else {
+        status = hid_poll(now, &pad);
+    }
+    if (status >= HID_NONE) hid_end();
+    virtual_send(&s->output, &pad);
+    if (s->output.failed || (int)status == s->hid_state) return;
+    s->hid_state = status;
+    log_event("HID status=%d", (int)status);
+    char error[96];
+    switch (status) {
+    case HID_WAIT: game_notice("KM | H1 | Stik P1 | Pasang keyboard sekarang, tunggu H2"); break;
+    case HID_READY: game_notice("KM | H2 | Keyboard HID siap | Coba W A S D"); break;
+    case HID_MOVED: game_notice("KM | H3 | Arah diterima stik | Lihat analog kiri"); break;
+    case HID_NONE: game_notice("KM | H4 | PS3 belum memberi driver akses ke keyboard HID"); break;
+    case HID_ERROR:
+        snprintf(error, sizeof(error), "KM | H5 | USB gagal %08X", hid_error());
+        game_notice(error);
+        break;
+    case HID_LEFT: game_notice("KM | H6 | Keyboard dilepas | Uji selesai"); break;
+    case HID_TIMEOUT: game_notice("KM | H7 | Uji HID 45 detik selesai"); break;
+    case HID_BAD: game_notice("KM | H8 | Format laporan USB tidak sesuai"); break;
+    case HID_MENU: game_notice("KM | H9 | Uji batal | Cek P1, Gamepad Test dan menu PS"); break;
+    default: break;
+    }
+}
+
 /* The worker obtains only the active game ID from the VSH. No polling on
    XMB, in the editor, in emulators or after a failed registration. */
 int session_step(Session *s, uint32_t game_pid) {
@@ -407,16 +462,24 @@ int session_step(Session *s, uint32_t game_pid) {
                 announce_pad(s);
             }
         }
-        keyboard(s);
-        if (!s->usb_mode) mouse(s);
-        if (!tester_step(s)) emit(s);
-        if (s->usb_mode && !s->output.failed) usb_status(s);
-        if (s->ticks < 501) ++s->ticks;
-        if (!s->test && !s->usb_mode && s->ticks == 500 && !s->saw_action && !s->kb_intercept) {
-            if (s->input.kb_port < 0 && s->input.mouse_port < 0)
-                game_notice("KM | Input USB belum terdeteksi");
-            else if (s->input.kb_port >= 0 && !s->input.kb_mode_ok)
-                game_notice("KM | Gagal mengatur keyboard");
+        if (s->hid_test) {
+            hid_step(s);
+            if (!s->output.failed) {
+                s->ticks = 1;
+                return s->hid_state >= HID_NONE ? 150 : 10;
+            }
+        } else {
+            keyboard(s);
+            if (!s->usb_mode) mouse(s);
+            if (!tester_step(s)) emit(s);
+            if (s->usb_mode && !s->output.failed) usb_status(s);
+            if (s->ticks < 501) ++s->ticks;
+            if (!s->test && !s->usb_mode && s->ticks == 500 && !s->saw_action && !s->kb_intercept) {
+                if (s->input.kb_port < 0 && s->input.mouse_port < 0)
+                    game_notice("KM | Input USB belum terdeteksi");
+                else if (s->input.kb_port >= 0 && !s->input.kb_mode_ok)
+                    game_notice("KM | Gagal mengatur keyboard");
+            }
         }
     }
     if (s->output.failed) {

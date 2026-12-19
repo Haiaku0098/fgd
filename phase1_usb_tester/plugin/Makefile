@@ -8,10 +8,10 @@ BUILD := ../build/vsh
 CFLAGS := -O2 -Wall -Wextra -std=gnu99 -mcpu=cell $(MACHDEP) -DKM_VSH -I../include $(LIBPSL1GHT_INC)
 LDFLAGS := $(MACHDEP) -nostdlib -Wl,-Map,$(TARGET).map
 LIBPATHS := $(LIBPSL1GHT_LIB)
-LIBS := -lio -llv2 -lvsh -lgcc
+LIBS := -lusb -lio -llv2 -lvsh -lgcc
 LD := $(CC)
 SPRX_FLAGS := --pad
-OFILES := $(addprefix $(BUILD)/,entry.o session.o mapper.o profile.o inputs.o virtual_pad.o)
+OFILES := $(addprefix $(BUILD)/,entry.o session.o hid.o mapper.o profile.o inputs.o virtual_pad.o)
 
 .PHONY: all
 all: $(TARGET).sprx
