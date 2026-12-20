@@ -22,8 +22,10 @@ ppu-gcc -std=gnu99 -mcpu=cell -O2 -mhard-float -DKM_VSH -DKM_HID_MOCK \
     -Iinclude -Iplugin -I"$root/source" -I"$out" -I"$PS3DEV/ppu/include" \
     -I"$ports/include" -I"$ports/include/freetype2" -Wa,-I"$out" \
     "$root/source/main.c" "$root/source/pad.c" "$out/font.S" tests/gamepad_test.c \
-    src/{virtual_pad,inputs,mapper}.c plugin/{hid,hid_test}.c \
-    -Wl,--wrap=ps3pad_read -Wl,--wrap=ioKbRead \
+    src/{virtual_pad,inputs,mapper,profile}.c plugin/{hid,hid_test,session}.c \
+    -Wl,--wrap=ps3pad_read -Wl,--wrap=ioKbRead -Wl,--wrap=ioKbGetInfo \
+    -Wl,--wrap=ioKbGetConfiguration -Wl,--wrap=ioKbSetCodeType -Wl,--wrap=ioKbSetReadMode \
+    -Wl,--wrap=ioMouseGetInfo \
     -L"$ports/lib" -L"$PS3DEV/ppu/lib" -lfont3d -ltiny3d -lfreetype -lpng -lz \
     -lrsx -lgcm_sys -lio -lsysutil -lsysmodule -lm -lrt -llv2 -o "$out/test.elf"
 ppu-strip "$out/test.elf" -o "$out/test.stripped.elf"

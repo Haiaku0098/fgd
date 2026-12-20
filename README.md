@@ -1,12 +1,24 @@
-# PS3 K&M Mapper v1.30
+# PS3 K&M Mapper v1.31
 
-Mapper keyboard dan mouse untuk PS3 CFW, dengan dua mode kontrol bergaya GTA V PC dan profil berdasarkan Title ID. Aplikasi menyertakan plugin VSH eksperimental `km_mapper.sprx`. Plugin berjalan di XMB dan mengirim input melalui API stik virtual LDD selama game PS3 aktif. Kompatibilitas input USB di latar belakang dan penerimaan stik LDD perlu diuji pada setiap konsol dan game.
+Mapper keyboard dan mouse untuk PS3 CFW, dengan dua mode kontrol bergaya GTA V PC dan profil berdasarkan Title ID. Aplikasi menyertakan plugin VSH eksperimental `km_mapper.sprx`. Mode bawaan F9 mengirim input lewat stik virtual LDD di XMB, menu PS dan game PS3 sampai plugin dilepas atau konsol dimulai ulang. Kompatibilitas input USB di latar belakang dan penerimaan stik LDD perlu diuji pada setiap konsol dan game.
 
-## Memperbarui aplikasi dengan PKG v1.30
+## Memperbarui aplikasi dengan PKG v1.31
 
-Jika perlu menyimpan log lama, salin `/dev_hdd0/tmp/km_mapper.log` sebelum memulai ulang PS3. Log baru menggantikan log sebelumnya saat plugin dimuat lagi. Restart untuk melepas plugin lama, lalu pasang **KMUSB0001-v1.30.pkg** tanpa menghapus aplikasi. Jika kamu pernah menambahkan plugin secara manual ke daftar startup, lepas versi lama terlebih dahulu.
+Jika perlu menyimpan log lama, salin `/dev_hdd0/tmp/km_mapper.log` sebelum memulai ulang PS3. Log baru menggantikan log sebelumnya saat plugin dimuat lagi. Restart untuk melepas plugin lama, lalu pasang **KMUSB0001-v1.31.pkg** tanpa menghapus aplikasi. Jika kamu pernah menambahkan plugin secara manual ke daftar startup, lepas versi lama terlebih dahulu.
 
-Judul di XMB, bagian atas layar mapper, dan notifikasi plugin harus menunjukkan **v1.30**. Jika judul aplikasi sudah baru tetapi plugin masih lama, periksa apakah webMAN sudah memuat salinan lain. F9 tidak memuat plugin kedua. Berkas PKG dan ZIP GitHub Actions menggunakan nomor versi. Title ID tetap `KMUSB0001` agar profil lama dapat dibaca.
+Judul di XMB, bagian atas layar mapper, dan notifikasi plugin harus menunjukkan **v1.31**. Jika judul aplikasi sudah baru tetapi plugin masih lama, periksa apakah webMAN sudah memuat salinan lain. F9 tidak memuat plugin kedua. Berkas PKG dan ZIP GitHub Actions menggunakan nomor versi. Title ID tetap `KMUSB0001` agar profil lama dapat dibaca.
+
+### Aktivasi langsung di XMB dan game
+
+1. Pastikan webMAN MOD sudah berjalan. Agar Gamepad Test bisa membaca stik virtual, pindahkan stik fisik ke P2 **sebelum mengaktifkan plugin**. Gunakan **Settings → Accessory Settings → Reassign Controllers**. PS3 yang menentukan port akhir.
+2. Biarkan keyboard USB terpasang. Di layar utama mapper tekan **F9 → Enter** pada pilihan **XMB + MENU PS + GAME**. Tunggu **M1** di bagian bawah layar F9. Tekan **Esc dua kali** dan lepaskan semua tombol.
+3. Saat muncul **X1** di XMB, periksa nomor stik. Coba W dan S pada daftar menu. Dengan profil Umum bawaan, WASD menjadi arah D-pad, Shift kiri menjadi Cross, R menjadi Circle dan Home menjadi PS. **X2** menunjukkan bahwa stik virtual menerima aksi pertama. Periksa juga apakah pilihan menu benar-benar berpindah.
+4. Buka Gamepad Test dan tunggu **GMPADTEST | Stik P1**. Tekan W lalu lepaskan. Analog kiri seharusnya naik lalu kembali ke tengah. Kembali ke XMB lalu buka game lain tanpa mengulang F9. Profil mengikuti Title ID, sementara XMB menggunakan profil Umum. Jika profil sudah diubah, gunakan tombol analog kiri yang tersimpan.
+5. **Ctrl kiri + Alt kiri + F10** menjeda atau melanjutkan mapping secara manual. Untuk mengembalikan perilaku lama, buka mapper dan pilih **F9 → F5 → Enter** pada pilihan **HANYA GAME**. Tunggu M1 sebelum keluar. F5 pada layar utama tetap berfungsi sebagai uji stik lokal.
+
+Mode ini mempertahankan satu pendaftaran stik selama perpindahan normal XMB dan game. Saat proses berganti, plugin mengirim posisi netral sampai profil siap dan tombol dilepas. Membuka menu PS, memuat modul dialog atau perubahan tanda intersepsi saja tidak menjeda mode ini. Jika tampilan input teks (OSK) terdeteksi, plugin melepas tombol dan menunggu sampai pengetikan selesai. Membuka editor mapper atau pemutar media memberi kembali kendali perangkat kepada aplikasi tersebut.
+
+Plugin membaca data yang tersedia melalui API PS3. VSH dapat menerima laporan kosong saat game berjalan meskipun keyboard berfungsi di XMB. Dalam kondisi itu, plugin tetap mencoba membaca dan melepas tombol yang sebelumnya aktif. **K5** setelah sekitar 12 detik berarti belum ada aksi keyboard yang terbaca. Uji W lagi dan periksa apakah kode X2 atau K4 muncul. Aktivasi ini tidak mengubah daftar startup konsol.
 
 ### Mengetahui apakah plugin berjalan
 
@@ -15,7 +27,7 @@ Di **F9**, pilih mode lalu tekan **Enter** satu kali. Biarkan layar terbuka hing
 | Kode | Penjelasan |
 | --- | --- |
 | M0 | Tunggu hingga 8 detik setelah respons webMAN. |
-| M1 | Plugin v1.30 menjawab. Lanjutkan ke Gamepad Test. Akses keyboard baru diuji di sana. |
+| M1 | Plugin v1.31 menjawab. Cek X1 dan X2 di XMB untuk mode bawaan, atau lanjutkan ke game jika memakai mode uji. |
 | M2 | Tidak ada balasan yang cocok. Periksa pesan webMAN di bagian atas layar. Catat kedua baris. |
 | M3 | Versi berbeda. Restart PS3 secara normal dan periksa versi di XMB. |
 | M4 | Permintaan pemeriksaan gagal disimpan. Periksa ruang penyimpanan aplikasi. |
@@ -64,20 +76,16 @@ Jika H4-A atau H4-E tetap muncul dan VID/PID keyboard sudah diketahui, buka lagi
 
 Opsi ini meminta pendaftaran khusus pasangan VID/PID melalui layanan USB untuk satu uji. Pemeriksaan antarmuka tetap berlaku. PS3 dapat tetap menahan perangkat. Kosongkan ID jika belum tahu. Tidak ada perubahan firmware, konfigurasi webMAN atau daftar startup.
 
-### Mencoba keyboard USB di Gamepad Test
+### Membandingkan dengan mode Hanya game dan uji USB
 
-Di v1.24 dan v1.25, K7 bisa muncul meski hanya Gamepad Test terlihat. Pengecekan lama menjeda input jika satu saja dari empat modul tampilan dimuat. Sejak v1.26, khusus GMPADTEST P1, plugin mengenali kumpulan modul awal setelah stabil satu detik saat tanda intersepsi keyboard aktif. Modul awal itu bisa tetap berada di memori. Keyboard layar (OSK) selalu menjeda input. Modul tambahan, atau kembalinya fokus keyboard ke VSH dengan modul tampilan terdeteksi, juga menjeda input. Ini perkiraan berdasarkan status, sehingga belum menjamin deteksi menu yang akurat di semua firmware. Game lain tetap memakai pemeriksaan sebelumnya.
+Untuk memeriksa perbedaan dengan mode lama, gunakan **F9 → F5 → Enter**. Pilih **HANYA GAME**, tunggu **M1** lalu tekan Esc dua kali. Mode ini melepas stik saat kembali ke XMB. Gamepad Test di P1 memakai **USB AUTO**. Setelah dua detik, uji W dengan menekan dan melepaskannya. Untuk mencoba pembacaan keyboard saja pada game berikutnya, gunakan **F9 → F7 → Enter**. Untuk kembali ke mode yang mencakup XMB, buka ulang F9 dan langsung tekan Enter.
 
-1. Di layar utama mapper tekan **F9 → Enter** tanpa F6 atau F7. Tunggu **M1** lalu tekan Esc dua kali untuk kembali ke XMB.
-2. Pertahankan P1 untuk stik virtual. Buka **Gamepad Test**. Tidak perlu HP, komputer atau mouse.
-3. Saat muncul **KM v1.30 GMPADTEST | Stik P1 | USB AUTO**, lepas semua tombol dan tunggu dua detik tanpa membuka menu PS. Tekan **W** sekitar satu detik lalu lepas, ulangi dua kali. Pada profil jalan kaki bawaan, analog kiri harus naik lalu kembali ke tengah. Coba juga **A**, **D** dan **Shift kiri**.
-4. K4 muncul saat LDD menerima hasil mapping pertama. Bila belum ada aksi setelah sekitar 12 detik, perhatikan kode berikut. Plugin tetap mencoba setelah pemberitahuan. Jika perlu, kirim kode dan baris **USB AUTO** dari log sebelum memuat ulang plugin.
-5. Jika berhasil, buka mapper lagi dan pilih **F9 → F7 → Enter** sebelum menjalankan game tujuan. Bila plugin v1.30 sudah dimuat, pilihan tetap disimpan untuk sesi game berikutnya. Profil game dan F11 tetap berfungsi.
+USB AUTO mengenali modul tampilan yang sudah dimuat ketika tanda intersepsi aktif dan stabil satu detik. Tampilan baru atau munculnya keyboard layar dapat menjeda pengiriman di mode ini. Pada mode XMB + game, modul dialog biasa dan tanda intersepsi saja tidak memicu jeda. Jika ada masalah, catat kode dan baris USB dari log sebelum memuat ulang plugin.
 
 | Kode | Arti |
 | --- | --- |
 | K0 | VSH tidak melihat port keyboard. Cek F4 di mapper. |
-| K1 | Mode biasa atau F6 menunggu tanda intersepsi hilang. Gunakan F7 untuk mencoba pembacaan. |
+| K1 | Hanya game atau F6 menunggu tanda intersepsi hilang. Coba mode bawaan F9 → Enter. |
 | K2 | Konfigurasi atau pembacaan bermasalah. Periksa kode galat di log. |
 | K3 | Uji analog selesai dan mode keyboard siap diuji. |
 | K4 | LDD menerima aksi hasil mapping. Periksa gerakan di layar untuk memastikan game menerimanya. |
@@ -89,24 +97,24 @@ Pada pesan hasil uji, **V** adalah gabungan kode heksadesimal modul yang dimuat 
 
 USB AUTO dan F7 menggunakan API keyboard standar dan menonaktifkan mouse selama mode ini aktif. Plugin menetralkan stik saat data kosong tanpa modifier, keyboard dicabut atau menu sistem terdeteksi. PS3 dapat tetap memberikan data kosong selama game aktif. Tidak ada perubahan pada firmware atau pengambilalihan perangkat. Uji RPCS3 menggunakan input USB simulasi dan tidak memastikan akses di Evilnat.
 
-Untuk game selain Gamepad Test, **F9 → Enter** tetap menggunakan mode biasa. **F9 → F6 → Enter** memilih uji analog otomatis satu kali khusus GMPADTEST di P1. Analog kanan bergerak ke kanan, ke tengah, ke kiri, lalu ke tengah. F6, F7 dan F8 saling menggantikan.
+**F9 → F6 → Enter** memilih uji analog otomatis satu kali khusus GMPADTEST di P1. Analog kanan bergerak ke kanan, ke tengah, ke kiri, lalu ke tengah. F6, F7 dan F8 saling menggantikan.
 
 ### Tombol PS dan port stik
 
 - **Home** menjadi tombol PS pada kedua preset. Untuk mengganti, tekan **F1 → panah kiri → panah atas** dari baris Cross di kategori Semua, atau buka kategori **Tombol** dan pilih **PS (Menu)**. Tekan Enter, lepaskan, tekan tombol baru lalu F2. Jika Home sudah dipakai pada profil lama, tombol PS pada profil itu dibiarkan kosong sampai dipilih sendiri.
 - **F5** mendaftarkan stik virtual di dalam mapper. Uji Shift kiri dan W, lalu tekan Home sebentar untuk menguji menu PS. Tutup menu dengan stik fisik bila perlu. Tanpa F5, diagram hanya menampilkan simulasi. **F4** menampilkan status P1 sampai P7 di dalam mapper. Nomor tersebut dapat berubah setelah membuka game. Keluar dengan Esc, lalu matikan F5 sebelum menguji plugin.
-- Jika Gamepad Test hanya membaca P1, pindahkan stik fisik ke P2 **sebelum membuka Gamepad Test**, lewat [Settings → Accessory Settings → Reassign Controllers](https://manuals.playstation.net/document/en/ps3/3_10/settings/assign.html) di XMB. Cek notifikasi saat masuk. PS3 menentukan port, jadi P1 tidak dijamin. Plugin memeriksa perubahan port selama sesi tanpa mengambil alih stik lain.
-- **K1** pada mode biasa berarti plugin menjeda pengiriman tombol, termasuk PS, selama akses keyboard dibatasi. Tutup menu PS atau dialog dengan stik fisik, lepas semua tombol dan tunggu pemberitahuan **Keyboard siap lagi**. Bila peringatan menetap, coba F5 di mapper secara terpisah dan kirim log plugin.
+- Jika Gamepad Test hanya membaca P1, pindahkan stik fisik ke P2 **sebelum mengaktifkan plugin**, lewat [Settings → Accessory Settings → Reassign Controllers](https://manuals.playstation.net/document/en/ps3/3_10/settings/assign.html) di XMB. Cek notifikasi saat masuk. PS3 menentukan port, jadi P1 tidak dijamin. Plugin memeriksa perubahan port selama sesi tanpa mengambil alih stik lain.
+- **K1** pada mode Hanya game berarti plugin menjeda pengiriman tombol, termasuk PS, selama akses keyboard dibatasi. Tutup menu PS atau dialog dengan stik fisik, lepas semua tombol dan tunggu pemberitahuan **Keyboard siap lagi**. Bila peringatan menetap, coba F5 di mapper secara terpisah dan kirim log plugin.
 - **Port tak terbaca** berarti sistem menerima data netral melalui pengenal stik tetapi nomor port belum diketahui. Saat kode 80121102 muncul, mapper memeriksa port hingga 21 kali dengan jeda minimal 100 ms. Hanya plugin yang bisa menggunakan pengenal tanpa nomor port. Jika uji netral ikut gagal, plugin mencoba mendaftar ulang satu kali setelah pelepasan berhasil. Jika tetap gagal, simpan log sebelum memuat ulang.
 
 ## Instalasi dan uji pertama
 
-1. Untuk rilis dari CI, unduh ZIP `KMUSB0001-v1.30` dari [GitHub Actions](https://github.com/Haiaku0098/fgd/actions/workflows/main.yml). Ekstrak dan salin `KMUSB0001-v1.30.pkg` ke direktori utama flashdisk FAT32. Jika sudah mendapat PKG versi uji, langsung salin berkas PKG tersebut dan cek nomor versinya saat instalasi.
+1. Untuk rilis dari CI, unduh ZIP `KMUSB0001-v1.31` dari [GitHub Actions](https://github.com/Haiaku0098/fgd/actions/workflows/main.yml). Ekstrak dan salin `KMUSB0001-v1.31.pkg` ke direktori utama flashdisk FAT32. Jika sudah mendapat PKG versi uji, langsung salin berkas PKG tersebut dan cek nomor versinya saat instalasi.
 2. Instal melalui **Package Manager → Install Package Files → Standard** di XMB. Versi ini memperbarui `KMUSB0001`. Biarkan versi lama tetap terpasang saat memperbarui agar profil lama bisa dibaca. Jika sedang menjalankan plugin dari versi sebelumnya, lepas plugin dahulu.
-3. Buka **PS3 K&M Mapper v1.30**. Tekan Shift kiri dan W untuk menguji Cross dan analog kiri. Profil yang pernah disimpan di v1.10 tetap berlaku. Untuk memilih preset baru, tekan **F1 → F3 → Enter → F2 → Esc**. Menyimpan preset memperbarui profil yang sedang dipilih.
-4. Buka **F9 → Enter** dari layar uji, atau tekan **Segitiga → X** pada stik fisik. Perintah ini menggunakan layanan webMAN MOD lokal pada PS3, dengan halaman VSH Plugins di PS3MAPI. Aplikasi memilih slot kosong dan memuat plugin untuk sesi ini. Tunggu **M1** pada layar F9.
-5. Tekan **Esc** untuk kembali, lalu **Esc** sekali lagi untuk keluar ke XMB. Buka game PS3 dan tunggu notifikasi Title ID serta nomor stik. Coba navigasi menu game dengan keyboard terlebih dahulu. Di dalam game, tekan **F11** setiap kali berganti antara berjalan dan berkendara. Mapping tidak membaca status karakter di game.
-6. Tekan **Ctrl kiri + Alt kiri + F10** untuk menjeda atau melanjutkan output dalam game. Kembali ke XMB untuk melepas stik virtual. Restart PS3 untuk menghentikan plugin sepenuhnya. Ulangi langkah aktivasi F9 setelah restart.
+3. Buka **PS3 K&M Mapper v1.31**. Tekan Shift kiri dan W untuk menguji Cross dan analog kiri. Profil yang pernah disimpan di v1.10 tetap berlaku. Untuk memilih preset baru, tekan **F1 → F3 → Enter → F2 → Esc**. Menyimpan preset memperbarui profil yang sedang dipilih.
+4. Kosongkan P1 bila perlu. Buka **F9 → Enter** dari layar uji, atau tekan **Segitiga → X** pada stik fisik. Perintah ini menggunakan layanan webMAN MOD lokal pada PS3, dengan halaman VSH Plugins di PS3MAPI. Aplikasi memilih slot kosong dan memuat plugin untuk sesi ini. Tunggu **M1** pada layar F9.
+5. Tekan **Esc** untuk kembali, lalu **Esc** sekali lagi untuk keluar ke XMB. Periksa X1 dan uji W atau S. Buka game PS3 dan tunggu notifikasi Title ID serta nomor stik. Coba navigasi menu game dengan keyboard terlebih dahulu. Di dalam game, tekan **F11** setiap kali berganti antara berjalan dan berkendara. Mapping tidak membaca status karakter di game.
+6. Tekan **Ctrl kiri + Alt kiri + F10** untuk menjeda atau melanjutkan output di XMB dan game. Restart PS3 untuk menghentikan plugin sepenuhnya. Ulangi langkah aktivasi F9 setelah restart.
 
 ### Jika F9 gagal
 
@@ -116,7 +124,7 @@ Di browser PS3 buka `http://127.0.0.1/vshplugin.ps3mapi` saat webMAN MOD aktif. 
 /dev_hdd0/game/KMUSB0001/USRDIR/km_mapper.sprx
 ```
 
-Gunakan **Unload** hanya pada baris plugin ini untuk melepasnya. Aplikasi tidak mengubah `boot_plugins.txt` dan tidak perlu menyimpan daftar plugin ke startup. Saat webMAN atau layanan PS3MAPI tidak tersedia, editor serta pengujian lokal tetap berfungsi.
+Jika dimuat manual, buka lagi mapper dan gunakan F9 → Enter untuk mengaktifkan mode XMB dan game. Gunakan **Unload** hanya pada baris plugin ini untuk melepasnya. Aplikasi tidak mengubah `boot_plugins.txt` dan tidak perlu menyimpan daftar plugin ke startup. Saat webMAN atau layanan PS3MAPI tidak tersedia, editor serta pengujian lokal tetap berfungsi.
 
 ## Profil per game
 
@@ -171,20 +179,20 @@ Pada layar Edit, **- / +** mengatur sensitivitas, **F6** membalik sumbu Y, **F7 
 ## Diagnosis plugin
 
 - Periksa `/dev_hdd0/tmp/km_mapper.log` setelah menguji. Berkas ini mencatat pemuatan, Title ID, nomor port, status USB dan penerimaan laporan pertama oleh LDD. Isi tombol dan koordinat mouse tidak direkam.
-- **Keyboard intercepted=1** menunjukkan tanda intersepsi. Mode biasa menjeda input. Periksa jumlah pembacaan, galat dan laporan tombol aktif pada baris **USB F7** atau **USB AUTO**. **First mapped report accepted by LDD** menunjukkan API menerima data. Game masih bisa mengabaikan stik virtual atau hanya menerima port tertentu.
+- **Keyboard intercepted=1** menunjukkan tanda intersepsi. Mode XMB + game tetap meminta laporan. Periksa jumlah pembacaan, galat dan laporan tombol aktif pada baris **USB XMB**, **USB XMB+GAME**, **USB F7** atau **USB AUTO**. **First mapped report accepted by LDD** menunjukkan API menerima data. Game masih bisa mengabaikan stik virtual atau hanya menerima port tertentu.
 - Jika game tidak merespons, catat Title ID, versi Evilnat, nomor P1/P2 yang tampil dan log. Coba dengan stik fisik dipindah dari port 1 bila dibutuhkan. F5 di editor hanya menguji input lokal.
 - Plugin menggunakan metadata antarmuka XMB `game_plugin` dan API input PSL1GHT. Aplikasi tidak memasang modul ke proses game dan tidak mengubah berkas game. PS1, PS2 dan PSP berada di luar cakupan versi ini.
 
 Referensi teknis mencakup [PSL1GHT VSH](https://github.com/ps3dev/PSL1GHT/blob/280ed5d20a98c9b212e9a0a9c8f006ff1d9f18ca/PRX.md), [antarmuka gameInfo](https://github.com/aldostools/webMAN-MOD/blob/master/vsh/game_plugin.h) dan [perintah webMAN MOD](https://github.com/aldostools/webMAN-MOD/wiki/Web-Commands).
 
-## Uji HID portabel v1.30 tanpa memasang PKG
+## Uji HID portabel v1.31 tanpa memasang PKG
 
-Jika pemasangan v1.27 gagal, biarkan versi yang ada tetap terpasang. Modul terpisah **KM-HID-v1.30.sprx** menguji WASD, Ctrl, Shift dan Alt di Gamepad Test P1 sekali saja. Modul ini tidak membuka file, menyimpan log atau mengubah profil. Hasilnya ditampilkan di layar. Dukungan USB di konsol masih perlu dikonfirmasi. Gunakan stik fisik untuk navigasi.
+Jika pemasangan v1.27 gagal, biarkan versi yang ada tetap terpasang. Modul terpisah **KM-HID-v1.31.sprx** menguji WASD, Ctrl, Shift dan Alt di Gamepad Test P1 sekali saja. Modul ini tidak membuka file, menyimpan log atau mengubah profil. Hasilnya ditampilkan di layar. Dukungan USB di konsol masih perlu dikonfirmasi. Gunakan stik fisik untuk navigasi.
 
 1. Mulai dari XMB dengan webMAN MOD yang sudah aktif. Jangan jalankan mapper, F9 atau plugin mapper lama bersamaan dengan tes ini. Biarkan keyboard terlepas. Pindahkan stik fisik ke P2.
-2. Salin **KM-HID-v1.30.sprx** ke direktori utama flashdisk FAT32. Sambungkan flashdisk ke port USB 0 atau 1 dan biarkan tetap terpasang selama uji.
+2. Salin **KM-HID-v1.31.sprx** ke direktori utama flashdisk FAT32. Sambungkan flashdisk ke port USB 0 atau 1 dan biarkan tetap terpasang selama uji.
 3. Tahan **SELECT** sekitar tiga detik di XMB. Gunakan **R1** sampai halaman **Plugins Manager** di VSH Menu. Sorot berkas tersebut dan tekan **X** sekali hanya jika opsinya **Load**. Jangan tekan **START** karena dapat menulis daftar plugin saat boot. Bila menu atau berkas tidak ada, hentikan langkah ini dan catat tampilan yang muncul.
-4. Tunggu **KM HID v1.30 siap**. Buka **Gamepad Test** dalam dua menit. Hanya aplikasi ini yang boleh dibuka. Jika P1 tidak tersedia atau judul berbeda, tes dibatalkan.
+4. Tunggu **KM HID v1.31 siap**. Buka **Gamepad Test** dalam dua menit. Hanya aplikasi ini yang boleh dibuka. Jika P1 tidak tersedia atau judul berbeda, tes dibatalkan.
 5. Pasang keyboard USB saat **H1** (batas 25 detik), lalu uji WASD, Ctrl, Shift dan Alt pada **H2**. Saat **H3** periksa analog kiri. W harus mengarah ke atas dan kembali netral saat dilepas. Lihat tabel kode H di atas. Pengujian berhenti maksimal 45 detik setelah H1, saat menu PS terdeteksi atau saat keluar dari Gamepad Test.
 6. Modul tetap termuat tanpa menjalankan uji lagi. Restart PS3 secara normal untuk melepasnya. Jangan menyimpan modul ini ke daftar startup.
 
@@ -192,7 +200,7 @@ Referensi [VSH Menu](https://github.com/aldostools/webMAN-MOD/wiki/Integrated-Pl
 
 ## Jika aplikasi kembali ke XMB
 
-Periksa bagian terakhir dari `km_phase1.log`. Aplikasi menambahkan catatan mulai dari penanda `=== KM Mapper v1.30 [1] main ===` ke lokasi yang bisa ditulis saat startup.
+Periksa bagian terakhir dari `km_phase1.log`. Aplikasi menambahkan catatan mulai dari penanda `=== KM Mapper v1.31 [1] main ===` ke lokasi yang bisa ditulis saat startup.
 
 - `/dev_hdd0/tmp/km_phase1.log`
 - `/dev_hdd0/game/KMUSB0001/USRDIR/km_phase1.log`
@@ -220,7 +228,7 @@ bash build_ubuntu.sh --test
 
 Sediakan GCC, Make, curl, tar, sha256sum dan Python 3. Skrip memverifikasi SHA-256 arsip PS3DEV nightly-2026-12-18 lalu menyimpannya di `~/.cache/kmusb`. SDK ini menyertakan runtime PRX, libvsh dan make_sprx. Jika sudah memiliki SDK, atur `PS3DEV` dan `PSL1GHT` ke lokasi instalasinya. Untuk memaksa penggunaan SDK proyek, jalankan `env -u PS3DEV -u PSL1GHT bash build_ubuntu.sh --test`.
 
-GitHub Actions menyediakan artefak KM-HID terpisah. Modul portabel dibuat di `phase1_usb_tester/build/KM-HID-v1.30.sprx`. Build memeriksa struktur modul dan menolak impor sistem berkas di modul portabel.
+GitHub Actions menyediakan artefak KM-HID terpisah. Modul portabel dibuat di `phase1_usb_tester/build/KM-HID-v1.31.sprx`. Build memeriksa struktur modul dan menolak impor sistem berkas di modul portabel.
 
 Nomor rilis ditentukan oleh KM_MAJOR dan KM_MINOR di `include/diagnostics.h`. File keluaran berada di `phase1_usb_tester/`. Gunakan `sha256sum -c SHA256SUMS` untuk memeriksa PKG dan SELF. File SELF terpisah tidak diperlukan untuk instalasi PKG.
 
@@ -238,7 +246,7 @@ bash fgd/phase1_usb_tester/tests/gamepad_test.sh GamePad-Test
 
 Di RPCS3, kosongkan P1 dengan memilih handler **Null**. Jalankan `phase1_usb_tester/build/gamepad-test/test.self` dan baca `/dev_hdd0/tmp/gpad.log` di HDD virtual emulator. P1 yang sudah dipakai akan menghasilkan pesan tersendiri. Jangan memasang SELF uji ini sebagai plugin atau menimpa EBOOT konsol.
 
-Program uji menjalankan loop GamePad Test dan pemanggilan asli `ps3pad_read`. Uji memasok laporan keyboard dan layanan USB simulasi, menjalankan mapper dalam proses yang sama, dan menggunakan API LDD serta pembacaan stik RPCS3. Terdapat 15 kondisi per jalur, masing-masing 6 frame. Hasil tidak mengonfirmasi akses lintas proses VSH pada Evilnat. Berkas GamePad Test dan asetnya tidak ikut dalam PKG mapper.
+Program uji menjalankan loop GamePad Test dan pemanggilan asli `ps3pad_read`. Uji memasok laporan keyboard dan layanan USB simulasi, menjalankan mapper dalam proses yang sama, dan menggunakan API LDD serta pembacaan stik RPCS3. Uji mencakup 60 kondisi selama 360 frame. Simulasi XMB dan game memakai stik P1 yang sama dengan tanda intersepsi aktif dan status menu yang berubah. Dua kelompok lain menguji RAW dan F8 HID secara terpisah. Pengujian sisi kanan memakai profil yang mengikat tombol kanan secara eksplisit. Hasil tidak mengonfirmasi akses lintas proses VSH pada Evilnat. Berkas GamePad Test dan asetnya tidak ikut dalam PKG mapper.
 
 ## Catatan startup
 

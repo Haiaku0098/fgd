@@ -219,7 +219,8 @@ static void edit_usb_id(App *a, const Inputs *in) {
 static void open_launcher(App *a) {
     a->notice = NULL;
     a->webman_status = NULL;
-    a->launch_mode = a->confirmed = 0;
+    a->launch_mode = KM_LIVE_ARMED;
+    a->confirmed = 0;
     a->ping = 0;
     a->last_result[0] = 0;
     if (km_read(KM_LAST_FILE, a->last_result, sizeof(a->last_result)) != 1) a->last_result[0] = 0;
@@ -237,8 +238,10 @@ static void poll_launcher(App *a) {
     PluginReply reply;
     if (km_read(KM_PONG_FILE, &reply, sizeof(reply)) == 1 && reply.request == a->ping) {
         a->confirmed = reply.major == KM_MAJOR && reply.minor == KM_MINOR;
-        a->notice = a->confirmed ? "M1 | Plugin v" KM_VERSION " siap. Tekan Esc dua kali lalu buka game." :
-                                   "M3 | Versi plugin berbeda. Restart PS3 secara normal.";
+        if (!a->confirmed) a->notice = "M3 | Versi plugin berbeda. Restart PS3 secara normal.";
+        else if (a->launch_mode == KM_LIVE_ARMED)
+            a->notice = "M1 | Plugin v" KM_VERSION " siap. Tekan Esc dua kali. Keyboard tetap terpasang.";
+        else a->notice = "M1 | Plugin v" KM_VERSION " siap. Tekan Esc dua kali lalu buka game.";
         log_event("VSH replied v%u.%u", (unsigned)reply.major, (unsigned)reply.minor);
         a->ping = 0;
     } else if (now >= a->ping_until) {
@@ -319,12 +322,14 @@ int app_frame(App *a, const Inputs *in, int paused) {
             a->screen = LIVE;
             a->wait_release = 1;
             a->notice = NULL;
+        } else if (!a->notice && HIT(F5)) {
+            a->launch_mode = a->launch_mode ? 0 : KM_LIVE_ARMED;
         } else if (!a->notice && (HIT(F6) || PAD(PAD_CTRL_SQUARE << 8))) {
-            a->launch_mode = a->launch_mode == KM_TEST_ARMED ? 0 : KM_TEST_ARMED;
+            a->launch_mode = a->launch_mode == KM_TEST_ARMED ? KM_LIVE_ARMED : KM_TEST_ARMED;
         } else if (!a->notice && HIT(F7)) {
-            a->launch_mode = a->launch_mode == KM_USB_ARMED ? 0 : KM_USB_ARMED;
+            a->launch_mode = a->launch_mode == KM_USB_ARMED ? KM_LIVE_ARMED : KM_USB_ARMED;
         } else if (!a->notice && HIT(F8)) {
-            a->launch_mode = a->launch_mode == KM_HID_ARMED ? 0 : KM_HID_ARMED;
+            a->launch_mode = a->launch_mode == KM_HID_ARMED ? KM_LIVE_ARMED : KM_HID_ARMED;
             a->usb_id[0] = 0;
         } else if (ACCEPT && !a->notice) launch(a);
         else if (!a->notice && a->launch_mode == KM_HID_ARMED) edit_usb_id(a, in);

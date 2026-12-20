@@ -33,7 +33,7 @@ s64 sysGetSystemTime(void) { return clock_us; }
 static int old_mode = KB_RMODE_INPUTCHAR, old_type = KB_CODETYPE_ASCII;
 static int key, mods, dx, buttons;
 static int menu, empty_packet, read_error, status_code, auto_notice;
-static int loaded_views;
+static int loaded_views, mouse_blocked, x1, x2;
 int game_views(void) { return menu ? VIEW_OSK : loaded_views; }
 static padData last;
 static struct { char path[96]; unsigned size; unsigned char bytes[96]; } disk[24];
@@ -63,6 +63,8 @@ static int port_failures, probes, unknown_notice, kb_blocked, kb_restored, p1_no
 void game_notice(const char *msg) {
     const char *code = strstr(msg, "| K");
     if (code && code[3] >= '0' && code[3] <= '9') status_code = code[3]-'0';
+    if (strstr(msg, "X1 | XMB")) ++x1;
+    if (strstr(msg, "X2 | Input XMB")) ++x2;
     if (strstr(msg, "Stik P1 | USB AUTO")) ++auto_notice;
     if (strstr(msg, "Port tak terbaca")) ++unknown_notice;
     if (strstr(msg, "K1 |")) ++kb_blocked;
@@ -133,7 +135,7 @@ s32 MOCK(ioKbRead)(u32 p, KbData *d) {
     d->mkey._KbMkeyU.mkeys = mods;
     return 0;
 }
-s32 MOCK(ioMouseGetInfo)(mouseInfo *i) { i->status[0] = !disconnected; return 0; }
+s32 MOCK(ioMouseGetInfo)(mouseInfo *i) { i->status[0] = !disconnected; i->info = mouse_blocked; return 0; }
 s32 MOCK(ioMouseInit)(u32 n) { assert(0); return -1; }
 s32 MOCK(ioMouseEnd)(void) { assert(0); return -1; }
 s32 MOCK(ioMouseGetData)(u32 p, mouseData *d) {
@@ -691,6 +693,107 @@ static void test_portable(void) {
     log_event("KM portable HID P1 readback, W and release, idle, title, menu, cleanup OK");
 }
 
+static void test_live(void) {
+    session_stop(&session);
+    uint64_t ping = (uint64_t)sysGetSystemTime() + 1;
+    uint8_t request = KM_LIVE_ARMED;
+    mods = buttons = dx = disconnected = intercepted = read_error = empty_packet = 0;
+    menu = loaded_views = port_failures = mouse_blocked = 0;
+    present = 1;
+#ifndef __PPU__
+    assigned = 0;
+    insert_error = reject_neutral = unregister_error = 0;
+    int opens = registrations;
+#endif
+    assert(save_profile(&defaults, "", 0));
+    strcpy(title, "KMUSB0001");
+    assert(km_write(KM_TEST_FILE, &request, 1));
+    uint64_t stale = ping + 60000000;
+    assert(km_write(KM_PING_FILE, &stale, sizeof(stale)));
+    reply_to_launcher(&session); assert(!session.usb_mode);
+    assert(km_write(KM_PING_FILE, &ping, sizeof(ping)));
+    tick(0, 0); tick(120, 0); tick(120, 0);
+    assert(session.usb_mode == USB_LIVE && !session.active);
+    loaded_views = VIEW_XMB | VIEW_EXPLORE;
+    tick(0, 0);
+    assert(session.output.ready && !session.title[0] && !session.dedicated && x1 == 1);
+    int handle = session.output.handle;
+    intercepted = empty_packet = 1;
+    session.usb_start = sysGetSystemTime() - 13000000;
+    status_code = -1;
+    tick(0, KB_RAWKEY_W);
+    assert(session.xmb_checked && status_code == 5 && !last.button[2]);
+    intercepted = empty_packet = 0;
+    tick(0, KB_RAWKEY_W);
+    assert(last.button[2] == PAD_CTRL_UP && last.button[7] == 128 && x2 == 1);
+    tick(0, KB_RAWKEY_D);
+    assert(last.button[2] == PAD_CTRL_RIGHT && last.button[6] == 128);
+    tick(0, KB_RAWKEY_HOME);
+    assert(last.button[0] == 1);
+    intercepted = mouse_blocked = 1;
+    loaded_views |= VIEW_DIALOG;
+    tick(0, KB_RAWKEY_S);
+    assert(!last.button[0] && last.button[2] == PAD_CTRL_DOWN && !session.overlay);
+    empty_packet = 1;
+    tick(0, KB_RAWKEY_S);
+    assert(!last.button[2] && last.button[7] == 128);
+    empty_packet = 0;
+    tick(0, KB_RAWKEY_A); assert(last.button[2] == PAD_CTRL_LEFT);
+    present = 0; tick(0, 0); assert(!last.button[2]);
+    present = 1; tick(0, 0); tick(0, KB_RAWKEY_W); assert(last.button[2] == PAD_CTRL_UP);
+    session_wait(&session);
+    assert(session.release && session.active && session.output.handle == handle);
+    strcpy(title, KM_TEST_ID);
+    tick(121, 0); tick(121, 0);
+    status_code = -1;
+    tick(121, KB_RAWKEY_W);
+    assert(session.usb_mode == USB_LIVE && last.button[7] == 0 && !last.button[2] && status_code == 4);
+    intercepted = 0; tick(121, KB_RAWKEY_W); assert(last.button[7] == 0);
+    intercepted = 1; tick(121, KB_RAWKEY_S); assert(last.button[7] == 255);
+    int prior = reads;
+    menu = 1; tick(121, KB_RAWKEY_W);
+    assert(session.overlay && last.button[7] == 128 && reads == prior && old_mode == KB_RMODE_INPUTCHAR);
+    menu = 0; tick(121, 0); tick(121, KB_RAWKEY_W);
+    assert(last.button[7] == 0);
+    dx = 3; tick(121, 0); dx = 0; assert(last.button[4] == 152);
+    strcpy(title, "BLES01807");
+    tick(122, KB_RAWKEY_W); assert(last.button[7] == 128);
+    tick(122, 0); tick(122, KB_RAWKEY_B);
+    assert(session.dedicated && last.button[3] == PAD_CTRL_CROSS);
+    tick(0, 0); tick(0, KB_RAWKEY_B);
+    assert(x1 == 2 && !last.button[3] && !session.dedicated && session.output.handle == handle);
+    tick(0, KB_RAWKEY_W); assert(last.button[2] == PAD_CTRL_UP);
+    TitleList recent;
+    assert(title_list(&recent) >= 2 && !strcmp(recent.ids[0], title));
+    log_event("KM live XMB D-pad, PS views, focus, GMPADTEST analog, profile switch, return OK");
+#ifndef __PPU__
+    assert(opens + 1 == registrations && registered);
+    insert_error = 1; tick(0, KB_RAWKEY_SPACE);
+    assert(session.retry_ticks && !registered);
+    insert_error = 0;
+    for (int i = 0; i < 51; ++i) tick(0, 0);
+    assert(registered && registrations == opens + 2);
+    tick(0, KB_RAWKEY_S); assert(last.button[2] == PAD_CTRL_DOWN);
+#endif
+    session_park(&session);
+    assert(!session.active && session.usb_mode == USB_LIVE);
+    tick(0, 0); assert(session.output.ready);
+    strcpy(title, "KMUSB0001");
+    tick(123, 0);
+    assert(!session.active && old_mode == KB_RMODE_INPUTCHAR && old_type == KB_CODETYPE_ASCII);
+    request = 0;
+    assert(km_write(KM_TEST_FILE, &request, 1));
+    tick(123, 0); assert(session.usb_mode == USB_LIVE); /* Old ping is ignored. */
+    ++ping;
+    assert(km_write(KM_PING_FILE, &ping, sizeof(ping)));
+    tick(123, 0); tick(0, 0);
+    assert(!session.active && session.usb_mode == USB_OFF);
+#ifndef __PPU__
+    assert(!registered && registrations == unregistrations);
+    puts("PASS live XMB, PS menu, OSK, hotplug, game profiles, one LDD handle, recovery and F5");
+#endif
+}
+
 int main(void) {
     log_event("KM session test started");
     strcpy(title, "KMUSB0001");
@@ -807,6 +910,7 @@ int main(void) {
     test_views();
     test_hid();
     test_portable();
+    test_live();
     log_event("KM session test done");
     return 0;
 }

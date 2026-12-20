@@ -3,12 +3,12 @@
 #include "virtual_pad.h"
 #include <io/kb.h>
 
-enum { USB_OFF, USB_MANUAL, USB_AUTO };
+enum { USB_OFF, USB_MANUAL, USB_AUTO, USB_LIVE };
 enum { VIEW_XMB = 1, VIEW_OSK = 2, VIEW_OSKCONF = 4, VIEW_DIALOG = 8, VIEW_EXPLORE = 16 };
 
 typedef struct {
     uint32_t pid;
-    TitleId title;
+    TitleId title, pending_title;
     Profile profiles[2];
     Inputs input;
     VirtualPad output;
@@ -27,11 +27,14 @@ typedef struct {
     int64_t views_since, usb_start;
     int64_t start_us;
     int retry_ticks, retried, port_poll;
+    int switching, recovering, xmb_checked;
 } Session;
 
 void game_notice(const char *message);
 void remember_notice(const char *message);
-void reply_to_launcher(void);
+void reply_to_launcher(Session *s);
+void session_park(Session *s);
+void session_wait(Session *s);
 int game_title(TitleId title);
 int game_views(void);
 void hid_step(Session *s);

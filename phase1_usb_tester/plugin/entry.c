@@ -120,12 +120,18 @@ static void run(vsh_plugin_thread *t) {
     portable_stop(&game);
 #else
     log_event("KM Mapper VSH v" KM_VERSION " started");
-    reply_to_launcher();
-    game_notice("KM Mapper v" KM_VERSION " siap | Buka game PS3");
+    reply_to_launcher(&game);
+    game_notice(game.usb_mode == USB_LIVE ? "KM Mapper v" KM_VERSION " siap | XMB + game" :
+                                         "KM Mapper v" KM_VERSION " siap | Buka game PS3");
     while (!vshPluginShouldStop(t)) {
-        u32 pid = vshmain_get_running_mode() == VSH_RUNNING_GAME ?
-                  vshmain_get_game_process_id() : 0;
-        int ms = session_step(&game, pid);
+        u32 mode = vshmain_get_running_mode();
+        int ms = 200;
+        if (mode == VSH_RUNNING_XMB) ms = session_step(&game, 0);
+        else if (mode == VSH_RUNNING_GAME) {
+            u32 pid = vshmain_get_game_process_id();
+            if (pid) ms = session_step(&game, pid);
+            else { session_wait(&game); ms = 50; }
+        } else session_park(&game);
         sysUsleep(ms*1000);
     }
     session_stop(&game);

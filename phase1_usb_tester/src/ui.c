@@ -302,21 +302,28 @@ static void launch_screen(const App *a) {
     else if (a->last_result[0] && !a->webman_status)
         label(76, 210, 18, BLUE, "Hasil terakhir     %.65s", a->last_result);
     else label(76, 210, 19, MUTED, "webMAN MOD memuat plugin untuk satu sesi. Restart PS3 untuk melepasnya.");
-    label(76, 266, 20, BLUE, "Jika game hanya membaca P1");
-    label(76, 304, 19, INK, "Sebelum membuka game, pindahkan stik fisik ke P2 dari XMB agar P1 kosong.");
-    label(76, 338, 18, MUTED, "Settings  >  Accessory Settings  >  Reassign Controllers");
+    int live = a->launch_mode == KM_LIVE_ARMED;
+    label(76, 258, 21, live ? GREEN : BLUE, "%s", live ? "XMB + MENU PS + GAME" :
+          !a->launch_mode ? "HANYA GAME" : "UJI SATU SESI");
+    label(76, 296, 19, INK, "Agar mapper mendapat P1, pindahkan stik fisik ke P2 sebelum mengaktifkan plugin.");
+    label(76, 329, 18, MUTED, "Settings  >  Accessory Settings  >  Reassign Controllers");
     int analog = a->launch_mode == KM_TEST_ARMED;
     int usb = a->launch_mode == KM_USB_ARMED;
     int hid = a->launch_mode == KM_HID_ARMED;
-    label(76, 380, 19, analog ? GOLD : BLUE, "F6 / Kotak   Analog   %s", analog ? "AKTIF" : "");
-    label(454, 380, 19, usb ? GOLD : BLUE, "F7   USB game   %s", usb ? "AKTIF" : "");
-    label(810, 380, 19, hid ? GOLD : BLUE, "F8   Uji HID   %s", hid ? "AKTIF" : "");
-    label(76, 423, 19, INK, "%s", hid ?
+    label(76, 380, 18, BLUE, "%s", !a->launch_mode ? "F5   XMB + game" : "F5   Hanya game");
+    label(328, 380, 18, analog ? GOLD : BLUE, "F6 / Kotak   Analog   %s", analog ? "AKTIF" : "");
+    label(642, 380, 18, usb ? GOLD : BLUE, "F7   USB game   %s", usb ? "AKTIF" : "");
+    label(930, 380, 18, hid ? GOLD : BLUE, "F8   Uji HID   %s", hid ? "AKTIF" : "");
+    label(76, 423, 19, INK, "%s", live ?
+          "Profil Umum di XMB. Profil game dipilih otomatis. Ctrl + Alt + F10 untuk jeda atau lanjut." :
+          hid ?
           "Gamepad Test P1 saja. Uji WASD, Ctrl, Shift dan Alt selama 45 detik. Siapkan stik fisik." :
           usb ? "Khusus game berikutnya. Coba baca keyboard saat K1. Mouse dinonaktifkan." :
           analog ? "Khusus Gamepad Test di P1. Analog kanan bergerak ke kanan, ke kiri, lalu ke tengah." :
           "Gamepad Test P1 memakai USB AUTO. Pilih F8 untuk mencoba HID jika muncul K5.");
-    label(76, 460, 18, MUTED, "%s", hid ?
+    label(76, 460, 18, MUTED, "%s", live ?
+          "Tunggu M1, tekan Esc dua kali. Saat X1 muncul di XMB, coba W dan S satu per satu." :
+          hid ?
           "Tunggu M1, tekan Esc dua kali, lepas keyboard. Buka Gamepad Test. Pasang saat H1." :
           "Setelah muncul M1 di sini, tekan Esc dua kali. Buka aplikasi yang akan diuji.");
     int incomplete = hid && a->usb_id[0] && strlen(a->usb_id) < 8;
@@ -328,6 +335,7 @@ static void launch_screen(const App *a) {
     panel(72, 535, 1136, 60, 6, GLOW, GLOW);
     label(95, 553, 20, a->confirmed ? GREEN : a->notice || incomplete ? GOLD : INK, "%s", a->notice ? a->notice :
           incomplete ? "Lengkapi 8 digit ID (0-9, A-F) atau tekan Del untuk Auto." :
+          live ? "Enter / X    Aktifkan di XMB, menu PS dan game" :
           hid ? "Enter / X    Uji HID sekali di Gamepad Test" :
           usb ? "Enter / X    Coba keyboard USB untuk satu game" :
           analog ? "Enter / X    Aktifkan plugin dan uji analog" : "Enter / X    Aktifkan plugin");

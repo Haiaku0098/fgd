@@ -355,7 +355,7 @@ int test_local_webman(const char *path, char *out, unsigned capacity) {
         if (scenario("wm-already")) loaded = 1;
     } else {
         assert(!loaded && (scenario("wm-ok") || scenario("wm-test") || scenario("wm-usb") ||
-                           scenario("wm-hid") || scenario("wm-id")));
+                           scenario("wm-hid") || scenario("wm-gameonly") || scenario("wm-id")));
         if (scenario("wm-id")) {
             uint8_t request[5];
             assert(km_read(KM_TEST_FILE, request, 5) == 1);
@@ -363,7 +363,8 @@ int test_local_webman(const char *path, char *out, unsigned capacity) {
         } else {
             uint8_t mode;
             assert(km_read(KM_TEST_FILE, &mode, 1) == 1);
-            assert(mode == (scenario("wm-test") ? KM_TEST_ARMED : scenario("wm-usb") ? KM_USB_ARMED : scenario("wm-hid") ? KM_HID_ARMED : 0));
+            assert(mode == (scenario("wm-test") ? KM_TEST_ARMED : scenario("wm-usb") ? KM_USB_ARMED : scenario("wm-hid") ? KM_HID_ARMED :
+                            scenario("wm-gameonly") ? 0 : KM_LIVE_ARMED));
         }
         assert(!strcmp(path, "/vshplugin.ps3mapi?load_slot=4&prx=" KM_DIR "km_mapper.sprx"));
         loaded = 1;
