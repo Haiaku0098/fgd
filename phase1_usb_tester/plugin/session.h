@@ -24,6 +24,8 @@ typedef struct {
     int64_t hid_start;
     int usb_mode, overlay, usb_ready, usb_reads, usb_packets, usb_errors;
     int views, initial_views, views_known;
+    int mode_checked;
+    int64_t last_report;
     int64_t views_since, usb_start;
     int64_t start_us;
     int retry_ticks, retried, port_poll;

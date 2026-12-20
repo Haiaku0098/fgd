@@ -16,7 +16,7 @@ typedef struct {
     uint8_t keys[256];
     int8_t dx, dy, wheel;
     int64_t total_x, total_y, total_wheel;
-    uint32_t kb_packets, mouse_packets;
+    uint32_t kb_packets, mod_changes, mouse_packets;
 } Inputs;
 
 int keyboard_report(Inputs *in, int port);

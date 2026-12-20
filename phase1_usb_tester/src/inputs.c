@@ -70,6 +70,7 @@ int keyboard_report(Inputs *in, int port) {
     }
     /* In PACKET mode a report replaces the whole chord. A NO_EVENT
        report releases the last key. A zero count means no new report. */
+    uint8_t prev_mods = in->modifiers;
     uint8_t mods = (uint8_t)data.mkey._KbMkeyU.mkeys;
     if (data.nb_keycode > 0) {
         ++in->kb_packets;
@@ -93,6 +94,7 @@ int keyboard_report(Inputs *in, int port) {
         }
     }
     /* A modifier alone can be reported without a regular key. */
+    if (prev_mods != mods) ++in->mod_changes;
     in->modifiers = mods;
     for (unsigned i = 0; i < 8; ++i)
         in->keys[KEY_CTRL + i] = !!(in->modifiers & (1u << i));
@@ -107,7 +109,7 @@ static void poll_keyboard(Inputs *in, int capture) {
         in->kb_port = port;
         release_keys(in);
         in->esc_armed = in->kb_mode_ok = 0;
-        in->kb_packets = 0;
+        in->kb_packets = in->mod_changes = 0;
         in->char_mode = in->char_unavailable = 0;
         in->last_modifiers = 0;
         strcpy(in->last_key, "NONE");

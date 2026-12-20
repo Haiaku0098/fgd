@@ -233,6 +233,7 @@ static int prepare_live(Session *s, uint32_t pid) {
     s->switching = s->ticks = s->port_poll = 0;
     s->driving = s->lock = s->saw_action = s->saw_report = 0;
     s->usb_ready = s->usb_reads = s->usb_packets = s->usb_errors = 0;
+    s->mode_checked = 0;
     s->input.kb_packets = 0;
     s->release = 1;
     s->usb_start = sysGetSystemTime();
@@ -399,6 +400,26 @@ static void keyboard(Session *s) {
         if (s->config_wait > 0) --s->config_wait;
         return;
     }
+    /* Check once after launch, preserving the original restore snapshot.
+       A foreground transition may have reset the port configuration. */
+    if (live && s->pid && !s->mode_checked && !s->saw_action && !s->usb_packets &&
+        sysGetSystemTime() - s->usb_start >= 3000000) {
+        s->mode_checked = 1;
+        KbConfig cfg = {0};
+        int result = ioKbGetConfiguration(port, &cfg);
+        log_event("Game keyboard check rc=%08X type=%d mode=%d", (unsigned)result,
+                  cfg.codetype, cfg.rmode);
+        if (!result && (cfg.codetype != KB_CODETYPE_RAW || cfg.rmode != KB_RMODE_PACKET)) {
+            int raw = ioKbSetCodeType(port, KB_CODETYPE_RAW);
+            int packet = ioKbSetReadMode(port, KB_RMODE_PACKET);
+            log_event("Game keyboard reset raw=%08X packet=%08X", (unsigned)raw, (unsigned)packet);
+            if (raw || packet) {
+                restore_keyboard(s);
+                s->release = 1;
+                return;
+            }
+        }
+    }
     unsigned packets = in->kb_packets;
     int failed = !keyboard_report(in, port);
     if (s->usb_mode) {
@@ -406,7 +427,14 @@ static void keyboard(Session *s) {
         /* A zero-length, unfiltered PACKET read normally means no
            change. Never carry a held key across filtered or changing
            focus when the API stops returning packets. Keep fresh mkey. */
-        if ((!live || intercepted || focus_changed) && packets == in->kb_packets)
+        /* Bound stale XMB navigation without timing out held game axes. */
+        int expired = 0;
+        if (live && !s->pid) {
+            int64_t now = sysGetSystemTime();
+            if (packets != in->kb_packets) s->last_report = now;
+            else expired = now - s->last_report >= 350000;
+        }
+        if ((!live || intercepted || focus_changed || expired) && packets == in->kb_packets)
             memset(in->keys, 0, KEY_CTRL);
         if (!s->usb_ready) {
             ++s->usb_reads;

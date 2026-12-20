@@ -97,7 +97,7 @@ for k in ("e0", "e1", "e2", "e4", "e5", "e6"):
     script("quick-mod", f"3a 00 28 {k} 00 3a 00 {k} 00", f"key{k}", "state 8 X1", "state 9 X0")
 script("held-mod", "3a 00 f9 e0 00 e6", "menu 4 screen3", "menu 6 screen2", "keye6")
 script("sides", "3d e2 e4 fa 00", "2 Kiri     Ctrl 0     Shift 0     Alt 1",
-       "3 Kanan     Ctrl 1     Shift 0     Alt 0", "4 Paket    4        Mask 0x21", at=4)
+       "3 Kanan     Ctrl 1     Shift 0     Alt 0", "4 Paket 4  Mod 3  Mask 21", at=4)
 script("pick-cancel", "3a 00 3d 00 51 00 29", "menu 3 screen9", "menu 7 screen2",
        reject=["Belum disimpan"])
 script("pick-mod", "3a 00 3d 00 51 00 4f 00 28 00 3b 00 3a 00 e6 00 e2",

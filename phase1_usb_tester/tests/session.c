@@ -803,6 +803,17 @@ static void test_live(void) {
     intercepted = empty_packet = 0;
     tick(0, KB_RAWKEY_W);
     assert(last.button[2] == PAD_CTRL_UP && last.button[7] == 128 && x2 == 1);
+#ifndef __PPU__
+    empty_packet = 1;
+    tick(0, 0); assert(last.button[2] == PAD_CTRL_UP);
+    clock_us += 350000;
+    tick(0, 0); assert(!last.button[2]);
+    unsigned changes = session.input.mod_changes;
+    mods = 2; tick(0, 0);
+    mods = 0; tick(0, 0);
+    assert(session.input.mod_changes == changes + 2);
+    empty_packet = 0;
+#endif
     tick(0, KB_RAWKEY_D);
     assert(last.button[2] == PAD_CTRL_RIGHT && last.button[6] == 128);
     tick(0, KB_RAWKEY_HOME);
@@ -822,6 +833,13 @@ static void test_live(void) {
     assert(session.release && session.active && session.output.handle == handle);
     strcpy(title, KM_TEST_ID);
     tick(121, 0); tick(121, 0);
+#ifndef __PPU__
+    old_mode = KB_RMODE_INPUTCHAR;
+    old_type = KB_CODETYPE_ASCII;
+    clock_us += 3100000;
+    tick(121, 0);
+    assert(session.mode_checked && old_mode == KB_RMODE_PACKET && old_type == KB_CODETYPE_RAW);
+#endif
     status_code = -1;
     tick(121, KB_RAWKEY_W);
     assert(session.usb_mode == USB_LIVE && last.button[7] == 0 && !last.button[2] && status_code == 4);

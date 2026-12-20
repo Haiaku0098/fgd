@@ -181,8 +181,8 @@ static void usb(const Inputs *in) {
               "%s     Ctrl %d     Shift %d     Alt %d", side ? "Kanan" : "Kiri",
               !!(bits & 1), !!(bits & 2), !!(bits & 4));
     }
-    label(68, 331, 18, MUTED, "Paket    %u        Mask 0x%02X       Terakhir 0x%02X",
-          in->kb_packets, in->modifiers, in->last_modifiers);
+    label(68, 331, 18, MUTED, "Paket %u  Mod %u  Mask %02X  Akhir %02X",
+          in->kb_packets, in->mod_changes, in->modifiers, in->last_modifiers);
     if (in->mouse_init) label(630, 176, 20, RED, "INIT ERROR   0x%08X", (unsigned)in->mouse_init);
     else if (in->mouse_port < 0) label(630, 176, 20, MUTED, "Belum terhubung");
     else label(630, 176, 20, INK, "Kiri %d     Kanan %d     Tengah %d     Mask 0x%02X",
