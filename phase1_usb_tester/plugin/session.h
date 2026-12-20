@@ -39,6 +39,7 @@ int game_title(TitleId title);
 int game_views(void);
 void hid_step(Session *s);
 void portable_begin(Session *s);
+void live_begin(Session *s);
 int portable_step(Session *s, uint32_t game_pid);
 void portable_stop(Session *s);
 int session_step(Session *s, uint32_t game_pid);

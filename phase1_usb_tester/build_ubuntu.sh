@@ -46,6 +46,28 @@ if grep -Fq "'sys_fs'" build/km_hid.prx.check ||
 fi
 cp build/km_hid.sprx "build/KM-HID-${name#KMUSB0001-}.sprx"
 cmp build/km_mapper.sprx build/pkg/USRDIR/km_mapper.sprx
+python3 tests/check_release.py "$name"
+
+# Do not include disk access, raw HID or networking in the temporary module.
+make -C plugin LIVE=1
+prxgen check build/km_live.prx
+ppu-nm build/km_live.prx.elf > build/km_live.symbols
+if grep -Eq "'(sys_fs|cellUsbd|sys_net)'" build/km_live.prx.check ||
+   grep -Eq ' (km_read|km_write|sysLv2Fs\w+|ioPadGetData|usbRegister\w+|netSocket|fopen)$' build/km_live.symbols ||
+   grep -aEq '/dev_(hdd|usb|flash)|boot_plugins\.txt' build/km_live.prx; then
+    echo "Unexpected dependency in USB live module" >&2
+    exit 1
+fi
+for symbol in live_begin ioKbRead ioMouseGetData ioPadLddDataInsert; do
+    grep -Eq " $symbol$" build/km_live.symbols
+done
+live="KM-LIVE-${name#KMUSB0001-}"
+mkdir -p build/usb
+cp build/km_live.sprx "build/usb/$live.sprx"
+cp data/USB.txt build/usb/BACA-DULU.txt
+python3 tools/usb_check.py "build/usb/$live.sprx"
+(cd build/usb && sha256sum "$live.sprx" > SHA256SUMS)
+
 if [[ "${1:-}" == --test ]]; then
     bash tests/run.sh
     bash tests/ppu_session.sh
@@ -54,4 +76,7 @@ test -s "$name.pkg"
 test -s "$name.self"
 sha256sum "$name.pkg" "$name.self" > SHA256SUMS
 cat SHA256SUMS
-if [[ -n "${GITHUB_OUTPUT:-}" ]]; then echo "release=$name" >> "$GITHUB_OUTPUT"; fi
+if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+    echo "release=$name" >> "$GITHUB_OUTPUT"
+    echo "usb_name=$live" >> "$GITHUB_OUTPUT"
+fi

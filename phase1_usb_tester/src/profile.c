@@ -36,15 +36,6 @@ static int valid(const Profile *p) {
     return 1;
 }
 
-int title_valid(const char *id) {
-    if (!id) return 0;
-    for (int i = 0; i < 9; ++i) {
-        if (!((id[i] >= 'A' && id[i] <= 'Z') || (id[i] >= '0' && id[i] <= '9')))
-            return 0;
-    }
-    return id[9] == 0 && strcmp(id, "KMUSB0001") != 0;
-}
-
 int title_list(TitleList *list) {
     TitleList raw;
     int count = 0;

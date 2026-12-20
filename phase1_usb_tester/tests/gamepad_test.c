@@ -100,7 +100,11 @@ unsigned __wrap_ps3pad_read(void) {
     sample = &samples[(frame / FRAMES) % COUNT];
     if (!frame) {
         log_event("GMPADTEST + KM " KM_VERSION " / simulated USB, RPCS3 pad API");
+#ifdef KM_LIVE_ONLY
+        live_begin(&s);
+#else
         reply_to_launcher(&s);
+#endif
         assert(s.usb_mode == USB_LIVE);
         for (int i = 0; i < 300 && !s.output.ready && !s.output.failed; i++) {
             session_step(&s, 0);
@@ -115,7 +119,14 @@ unsigned __wrap_ps3pad_read(void) {
     }
     if (route == END) {
         hid_end();
+#ifdef KM_LIVE_ONLY
+        static const struct Sample stop = { .key = KB_RAWKEY_F12 };
+        sample = &stop;
+        assert(session_step(&s, 99) == 0 && s.disabled && !s.active);
+        log_event("USB live F12 stop OK");
+#else
         session_stop(&s);
+#endif
         log_event("GamePad Test complete, samples=%d frames=%d failures=%d", END * COUNT, frame, failures);
         exit(failures ? 2 : 0);
     }
@@ -143,7 +154,9 @@ unsigned __wrap_ps3pad_read(void) {
             virtual_send(&s.output, &pad);
         } else {
             int handle = s.output.handle;
+#ifndef KM_LIVE_ONLY
             s.profiles[0] = profile;
+#endif
             session_step(&s, route == XMB ? 0 : 99);
             assert(s.output.handle == handle && s.output.port == 0 && !s.output.failed);
         }

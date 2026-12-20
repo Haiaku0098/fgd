@@ -1,9 +1,14 @@
-name: Build PS3 K&M Mapper PKG
+name: Build PS3 K&M Mapper and USB test
 
 on:
   push:
     branches: [main, master]
   workflow_dispatch:
+    inputs:
+      emulator_artifacts:
+        description: "Include the installation package for offline emulator tests"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -57,7 +62,15 @@ jobs:
           "$HOME/.cache/kmusb/nightly-2026-12-18/ps3dev/bin/pkg" -x "../../$RELEASE.pkg"
           cmp ../km_mapper.sprx UP0001-KMUSB0001_00-0000000000000000/USRDIR/km_mapper.sprx
 
-      - name: Upload PS3 PKG
+      - name: Upload temporary USB mapper
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.build.outputs.usb_name }}
+          if-no-files-found: error
+          path: phase1_usb_tester/build/usb/
+
+      - name: Upload emulator-only PKG on request
+        if: github.event_name == 'workflow_dispatch' && inputs.emulator_artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.build.outputs.release }}

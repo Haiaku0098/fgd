@@ -7,6 +7,23 @@
 #include <stdio.h>
 #include <string.h>
 
+#ifdef KM_LIVE_ONLY
+/* The USB module has no launcher and no file I/O. A manual load in
+   webMAN starts one session. Stop on F12, on opening the editor, or
+   after 90 seconds without a single accepted action. */
+void live_begin(Session *s) {
+    memset(s, 0, sizeof(*s));
+    s->usb_mode = USB_LIVE;
+    s->start_us = sysGetSystemTime() + 90000000;
+}
+
+static int finish_live(Session *s, const char *reason) {
+    session_stop(s);
+    s->disabled = 1;
+    if (reason) game_notice(reason);
+    return 0;
+}
+#else
 /* A webMAN slot alone cannot tell the launcher whether this worker
    actually started. Acknowledge only a fresh request from the mapper.
    There is no periodic disk write and no access to keyboard data here. */
@@ -41,6 +58,8 @@ void reply_to_launcher(Session *s) {
     }
 }
 
+#endif
+
 /* The XMB owns its input libraries. End only libraries we started and
    restore the keyboard mode we temporarily borrowed for this session. */
 static void restore_keyboard(Session *s) {
@@ -58,7 +77,9 @@ static void restore_keyboard(Session *s) {
 void session_stop(Session *s) {
     if (s->active) {
         virtual_close(&s->output);
+#ifndef KM_LIVE_ONLY
         if (s->hid_test) hid_end();
+#endif
         restore_keyboard(s);
         if (s->own_mouse) ioMouseEnd();
         if (s->own_kb) ioKbEnd();
@@ -93,11 +114,16 @@ void session_wait(Session *s) {
 }
 
 static void profiles(Session *s) {
+#ifdef KM_LIVE_ONLY
+    s->profiles[0] = defaults;
+    s->profiles[1] = driving_defaults;
+#else
     if (s->title[0]) remember_title(s->title);
     int foot = load_profile(&s->profiles[0], s->title, 0);
     s->dedicated = s->title[0] && foot == 1;
     int car = load_profile(&s->profiles[1], s->title, 1);
     log_event("Session %s profile=%d car=%d", s->title[0] ? s->title : "XMB", foot, car);
+#endif
 }
 
 static void open_devices(Session *s) {
@@ -126,6 +152,7 @@ static void open_devices(Session *s) {
     virtual_open(&s->output, pad);
 }
 
+#ifndef KM_LIVE_ONLY
 static void open_game(Session *s) {
     profiles(s);
     /* Consume the opt-in on the next game even if it isn't the tester. */
@@ -153,6 +180,8 @@ static void open_game(Session *s) {
     open_devices(s);
 }
 
+#endif
+
 /* F9 + Enter keeps a single LDD handle and the keyboard configuration
    through XMB -> game -> XMB. Resolve the new profile before resuming.
    The mapper itself must never receive its own virtual pad as input. */
@@ -172,15 +201,25 @@ static int prepare_live(Session *s, uint32_t pid) {
     if (pid) {
         int known = game_title(id);
         if (known && !strcmp(id, "KMUSB0001")) {
+#ifdef KM_LIVE_ONLY
+            s->disabled = 1;
+#else
             if (s->active) session_park(s);
             s->pid = pid;
             s->pending_title[0] = 0;
             reply_to_launcher(s);
+#endif
             return 400;
         }
         if (!known || !title_valid(id)) {
             s->pending_title[0] = 0;
-            if (++s->attempts == 60) game_notice("KM | Menunggu Title ID game");
+            if (++s->attempts == 60) {
+#ifdef KM_LIVE_ONLY
+                s->disabled = 1;
+#else
+                game_notice("KM | Menunggu Title ID game");
+#endif
+            }
             return 100;
         }
         if (strcmp(id, s->pending_title)) {
@@ -209,7 +248,11 @@ static void announce_pad(Session *s) {
         const char *place = s->pid ? s->title : "X1 | XMB";
         const char *hint = s->paused ? "Dijeda" :
             !strcmp(s->title, KM_TEST_ID) && s->output.port > 0 ? "Kosongkan P1" :
+#ifdef KM_LIVE_ONLY
+            "USB | F12 stop";
+#else
             s->dedicated ? "Profil game" : "Umum";
+#endif
         if (s->output.port >= 0)
             snprintf(text, sizeof(text), "KM v" KM_VERSION " | %s | Stik P%d | %s",
                      place, s->output.port + 1, hint);
@@ -439,6 +482,7 @@ static void mouse(Session *s) {
     }
 }
 
+#ifndef KM_LIVE_ONLY
 /* A one-time output check requested explicitly from F9. Never use keyboard
    data here. Watch the right stick in Gamepad Test to confirm delivery.
    The API returning success alone does not prove the tester received it. */
@@ -485,10 +529,20 @@ static int tester_step(Session *s) {
     return 1;
 }
 
+#endif
+
 static void emit(Session *s) {
     Inputs *in = &s->input;
     Pad pad;
     neutral_pad(&pad);
+#ifdef KM_LIVE_ONLY
+    /* Both sides work in the fixed USB preset. The full editor keeps
+       left/right bindings independent. keyboard_report replaces all
+       eight modifiers on every read. */
+    in->keys[KEY_CTRL]  |= in->keys[KEY_RCTRL];
+    in->keys[KEY_SHIFT] |= in->keys[KEY_RSHIFT];
+    in->keys[KEY_ALT]   |= in->keys[KEY_RALT];
+#endif
     int chord = in->keys[KEY_CTRL] && in->keys[KEY_ALT];
     int toggle = chord && in->keys[KB_RAWKEY_F10];
     int mode = in->keys[KB_RAWKEY_F11] &&
@@ -532,12 +586,16 @@ static void emit(Session *s) {
         (memchr(pad.down, 1, sizeof(pad.down)) || pad.rx != 128 || pad.ry != 128 ||
          pad.lx != 128 || pad.ly != 128)) {
         s->saw_action = 1;
+#ifdef KM_LIVE_ONLY
+        s->start_us = 0;
+#endif
         log_event("First mapped report accepted by LDD");
         if (live && !s->pid) game_notice("KM | X2 | Input XMB dikirim ke stik virtual");
         else if (s->usb_mode || !strcmp(s->title, KM_TEST_ID)) game_notice("KM | K4 | Input mapping diterima stik virtual");
     }
 }
 
+#ifndef KM_LIVE_ONLY
 /* Without a live request the existing game-only and one-shot modes
    remain inactive on XMB. Only a confirmed XMB is passed here as PID 0. */
 static int prepare_game(Session *s, uint32_t game_pid) {
@@ -575,8 +633,18 @@ static int prepare_game(Session *s, uint32_t game_pid) {
     return 0;
 }
 
+#endif
+
 int session_step(Session *s, uint32_t game_pid) {
+#ifdef KM_LIVE_ONLY
+    if (s->disabled || s->usb_mode != USB_LIVE) return 0;
+    if (s->start_us && sysGetSystemTime() >= s->start_us)
+        return finish_live(s, "KM USB | Tidak ada aksi selama 90 detik | Selesai");
+    int wait = prepare_live(s, game_pid);
+    if (s->disabled) return finish_live(s, "KM USB | Editor atau ID tidak tersedia | Selesai");
+#else
     int wait = s->usb_mode == USB_LIVE ? prepare_live(s, game_pid) : prepare_game(s, game_pid);
+#endif
     if (wait) return wait;
     if (s->retry_ticks) {
         if (--s->retry_ticks) return 10;
@@ -600,16 +668,25 @@ int session_step(Session *s, uint32_t game_pid) {
                 announce_pad(s);
             }
         }
+#ifndef KM_LIVE_ONLY
         if (s->hid_test) {
             hid_step(s);
             if (!s->output.failed) {
                 s->ticks = 1;
                 return s->hid_state >= HID_NONE ? 150 : 10;
             }
-        } else {
+        } else
+#endif
+        {
             keyboard(s);
             if (!s->usb_mode || s->usb_mode == USB_LIVE) mouse(s);
+#ifdef KM_LIVE_ONLY
+            if (s->input.keys[KB_RAWKEY_F12])
+                return finish_live(s, "KM USB | F12 | Mapping berhenti");
+            emit(s);
+#else
             if (!tester_step(s)) emit(s);
+#endif
             if (s->usb_mode && !s->output.failed && (s->usb_mode != USB_LIVE || !s->paused))
                 usb_status(s);
             if (s->ticks < 501) ++s->ticks;
@@ -645,11 +722,15 @@ int session_step(Session *s, uint32_t game_pid) {
         }
         char msg[100];
         snprintf(msg, sizeof(msg), "KM v" KM_VERSION " | LDD %s gagal %08X", s->output.failed, s->output.error);
+#ifdef KM_LIVE_ONLY
+        return finish_live(s, msg);
+#else
         game_notice(msg);
         session_park(s);
         s->pid = game_pid;
         s->disabled = 1;
         return 200;
+#endif
     }
     return 10;
 }

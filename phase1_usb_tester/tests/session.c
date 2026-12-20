@@ -39,6 +39,9 @@ static padData last;
 static struct { char path[96]; unsigned size; unsigned char bytes[96]; } disk[24];
 
 int km_read(const char *path, void *buf, unsigned size) {
+#ifdef KM_LIVE_ONLY
+    assert(!"USB live must not read files");
+#endif
     for (int i = 0; i < 24; ++i) if (!strcmp(disk[i].path, path)) {
         if (size != disk[i].size) return -1;
         memcpy(buf, disk[i].bytes, size);
@@ -48,6 +51,9 @@ int km_read(const char *path, void *buf, unsigned size) {
 }
 
 int km_write(const char *path, const void *buf, unsigned size) {
+#ifdef KM_LIVE_ONLY
+    assert(!"USB live must not write files");
+#endif
     assert(size <= sizeof(disk[0].bytes) && strlen(path) < sizeof(disk[0].path));
     for (int i = 0; i < 24; ++i) if (!disk[i].size || !strcmp(path, disk[i].path)) {
         strcpy(disk[i].path, path);
@@ -155,6 +161,77 @@ static void tick(int pid, int k) {
     }
 #endif
 }
+
+#ifdef KM_LIVE_ONLY
+int main(void) {
+    /* The temporary module never consumes a launcher request or profile. */
+    unsigned char untouched[sizeof(disk)];
+    memset(disk, 0xa5, sizeof(disk));
+    memcpy(untouched, disk, sizeof(disk));
+    intercepted = 1;
+    assigned = 0;
+    loaded_views = VIEW_XMB | VIEW_EXPLORE;
+    live_begin(&session);
+    assert(session.usb_mode == USB_LIVE && !session.active);
+    tick(0, 0); assert(registered && x1 == 1);
+    empty_packet = 1;
+    clock_us += 13000000;
+    tick(0, KB_RAWKEY_W);
+    assert(status_code == 5 && !last.button[2] && !x2);
+    clock_us += 77000000;
+    assert(!session_step(&session, 0) && !registered && session.disabled);
+    assert(old_type == KB_CODETYPE_ASCII && old_mode == KB_RMODE_INPUTCHAR);
+    assert(!session_step(&session, 0) && !registered);
+    empty_packet = 0;
+    live_begin(&session);
+    tick(0, 0);
+    tick(0, KB_RAWKEY_W);
+    assert(x2 == 1 && last.button[2] == PAD_CTRL_UP && last.button[7] == 128);
+    clock_us += 95000000;
+    tick(0, KB_RAWKEY_S);
+    assert(registered && last.button[2] == PAD_CTRL_DOWN);
+    tick(0, KB_RAWKEY_HOME); assert(last.button[0] == 1);
+    strcpy(title, KM_TEST_ID);
+    loaded_views |= VIEW_DIALOG;
+    tick(551, 0); tick(551, 0); tick(551, KB_RAWKEY_W);
+    assert(registered && registrations == 2 && last.button[7] == 0 && !last.button[2]);
+    tick(551, 0); assert(last.button[7] == 128);
+    for (int shift = 0; shift <= 4; shift += 4) {
+        mods = 1 << shift; tick(551, 0); assert(last.button[2] == PAD_CTRL_L3);
+        mods = 2 << shift; tick(551, 0); assert(last.button[3] == PAD_CTRL_CROSS);
+        mods = 4 << shift; tick(551, 0); assert(last.button[2] == PAD_CTRL_DOWN);
+        mods = 0; tick(551, 0); assert(!last.button[2] && !last.button[3]);
+    }
+    tick(551, KB_RAWKEY_F11); tick(551, KB_RAWKEY_W);
+    assert(last.button[3] == PAD_CTRL_R2);
+    menu = 1;
+    int before = reads;
+    tick(551, KB_RAWKEY_W);
+    assert(!last.button[3] && reads == before && old_mode == KB_RMODE_INPUTCHAR);
+    menu = 0;
+    tick(551, 0); tick(551, KB_RAWKEY_W);
+    assert(last.button[3] == PAD_CTRL_R2);
+    tick(0, 0); tick(0, KB_RAWKEY_W);
+    assert(last.button[2] == PAD_CTRL_UP && registrations == 2);
+    tick(0, KB_RAWKEY_F12);
+    assert(session.disabled && !registered && unregistrations == 2);
+    assert(old_type == KB_CODETYPE_ASCII && old_mode == KB_RMODE_INPUTCHAR);
+    assert(!session_step(&session, 0) && !registered);
+    live_begin(&session);
+    tick(0, 0);
+    strcpy(title, "KMUSB0001");
+    tick(552, 0);
+    assert(!registered && session.disabled);
+    live_begin(&session);
+    tick(0, 0);
+    title[0] = 0;
+    for (int n = 0; n < 60; ++n) tick(553, 0);
+    assert(!registered && session.disabled && registrations == unregistrations);
+    assert(!memcmp(untouched, disk, sizeof(disk)));
+    puts("PASS USB live, idle stop, XMB, game, modifiers, OSK, F11, F12, editor, no storage");
+    return 0;
+}
+#else
 
 static void wait_probe(void) {
 #ifdef __PPU__
@@ -914,3 +991,4 @@ int main(void) {
     log_event("KM session test done");
     return 0;
 }
+#endif

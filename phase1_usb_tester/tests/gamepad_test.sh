@@ -6,6 +6,11 @@ root=$(realpath "$1")
 cd "$(dirname "$0")/.."
 : "${PS3DEV:?Set PS3DEV to the SDK path}"
 out="$PWD/build/gamepad-test"
+options=()
+if [[ "${2:-}" == --live ]]; then
+    options+=(-DKM_LIVE_ONLY)
+    out="$PWD/build/gamepad-live"
+fi
 ports="$PS3DEV/portlibs/ppu"
 mkdir -p "$out"
 cp "$root/data/PS_ttf.bin" "$out/PS_ttf.bin"
@@ -18,7 +23,7 @@ cat > "$out/font.S" <<'ASM'
 PS_ttf_bin:
 .incbin "PS_ttf.bin"
 ASM
-ppu-gcc -std=gnu99 -mcpu=cell -O2 -mhard-float -DKM_VSH -DKM_HID_MOCK \
+ppu-gcc "${options[@]}" -std=gnu99 -mcpu=cell -O2 -mhard-float -DKM_VSH -DKM_HID_MOCK \
     -Iinclude -Iplugin -I"$root/source" -I"$out" -I"$PS3DEV/ppu/include" \
     -I"$ports/include" -I"$ports/include/freetype2" -Wa,-I"$out" \
     "$root/source/main.c" "$root/source/pad.c" "$out/font.S" tests/gamepad_test.c \

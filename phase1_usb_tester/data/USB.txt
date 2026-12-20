@@ -1,0 +1,53 @@
+PS3 K&M Mapper | Uji USB sementara
+
+Gunakan hanya jika PS3 stabil dan webMAN MOD aktif. Jika PS3 baru mati
+sendiri, cadangkan dulu save penting. Hentikan uji bila konsol bermasalah.
+Tidak perlu memasang PKG, menghapus aplikasi, membuka mapper atau memakai
+F9. Jangan muat bersama plugin KM lain. Jangan simpan ke startup.
+
+Pemeriksaan opsional di HP atau PC
+Buka Cek-KM.html di browser. Pilih file SPRX dari flashdisk untuk mengecek
+hasil penyalinan. Jika masih ada file PKG v1.31 yang gagal, periksa juga
+salinan tersebut tanpa menjalankan installer. Foto hasil jika diperlukan.
+Halaman ini bekerja secara lokal dan tidak mengunggah berkas.
+
+1. Ekstrak ZIP di HP atau PC. Salin hanya file KM-LIVE-*.sprx ke bagian
+   paling luar flashdisk FAT32. Biarkan namanya dan ekstensi .sprx tetap.
+2. Di XMB, siapkan stik fisik di P2 agar Gamepad Test bisa membaca P1.
+   Biarkan keyboard dan flashdisk terpasang. Gunakan port USB 0 atau 1
+   untuk flashdisk. Stik bisa memakai koneksi nirkabel.
+3. Tahan SELECT di stik fisik sekitar tiga detik untuk membuka VSH Menu.
+   Gunakan R1 sampai Plugins Manager. Cari KM-LIVE di dev_usb000 atau
+   dev_usb001. Tekan X sekali pada file itu bila tersedia slot kosong dan
+   opsi Load. Jangan tekan START karena dapat menyimpan daftar plugin
+   saat boot. Jika opsi tidak muncul, jangan mengubah plugin lain.
+4. Tunggu X1 dan nomor stik. Lepas tombol lalu coba W dan S di daftar
+   pada XMB. X2 berarti stik virtual menerima aksi. Pastikan pilihan
+   bergerak. Jika X1 tidak muncul, cukup foto layar. Jangan tekan X lagi.
+5. Saat stik virtual di P1, buka Gamepad Test. Tekan W dan lepaskan.
+   Periksa analog kiri naik lalu kembali ke tengah. K4 berarti laporan
+   diterima stik virtual. Jika muncul K5, foto pesan lengkapnya. Tidak
+   perlu membuka GTA V bila tahap ini belum berhasil.
+
+Preset bawaan GTA V PC
+WASD       Arah di XMB, analog kiri saat berjalan di game
+IJKL       Analog kanan tanpa mouse
+Home       PS
+Shift      Cross (X)
+R          Circle
+Ctrl       L3
+Alt        D-pad bawah
+F11        Ganti jalan kaki atau kendaraan
+Ctrl + Alt + F10   Jeda atau lanjut
+F12        Hentikan mapping dan lepas stik virtual
+
+Modul ini tidak membaca profil HDD, menyimpan log, atau membuat entri
+startup. Jika tidak ada aksi yang diterima dalam 90 detik, pengujian
+berhenti. Modul juga berhenti ketika editor KM dibuka. Saat keyboard
+layar terdeteksi, input dinetralkan. F12 hanya bekerja saat PS3 meneruskan
+input keyboard. Modul tetap berada di memori setelah uji selesai. Matikan
+PS3 secara normal lewat XMB untuk mengakhiri sesi. Tunggu sampai konsol
+mati sebelum melepas flashdisk.
+
+Uji emulator menggunakan input simulasi. Hasilnya tidak menjamin bahwa
+Evilnat meneruskan data USB di semua menu atau game.

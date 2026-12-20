@@ -11,7 +11,9 @@
 #include "hid.h"
 #include "diagnostics.h"
 
-#ifdef KM_PORTABLE
+#ifdef KM_LIVE_ONLY
+SYS_MODULE_INFO(km_live, SYS_MODULE_ATTR_EXCLUSIVE_LOAD, KM_MAJOR, KM_MINOR);
+#elif defined(KM_PORTABLE)
 SYS_MODULE_INFO(km_hid, SYS_MODULE_ATTR_EXCLUSIVE_LOAD, KM_MAJOR, KM_MINOR);
 #else
 SYS_MODULE_INFO(km_mapper, SYS_MODULE_ATTR_EXCLUSIVE_LOAD, KM_MAJOR, KM_MINOR);
@@ -22,8 +24,8 @@ SYS_MODULE_STOP(km_stop);
 static vsh_plugin_thread worker;
 static Session game;
 
-#ifdef KM_PORTABLE
-/* No filesystem imports, profile changes or startup entries in the USB test. */
+#if defined(KM_PORTABLE) || defined(KM_LIVE_ONLY)
+/* USB builds never open files or change startup settings. */
 void log_event(const char *format, ...) { (void)format; }
 #else
 int km_read(const char *path, void *buf, unsigned size) {
@@ -67,7 +69,7 @@ void log_event(const char *format, ...) {
 #endif
 
 void game_notice(const char *message) {
-#ifndef KM_PORTABLE
+#if !defined(KM_PORTABLE) && !defined(KM_LIVE_ONLY)
     /* Save the last session status even if the XMB overlay is hidden. */
     if (game.pid) remember_notice(message);
 #endif
@@ -119,10 +121,15 @@ static void run(vsh_plugin_thread *t) {
     }
     portable_stop(&game);
 #else
+#ifdef KM_LIVE_ONLY
+    if (vshmain_get_running_mode() != VSH_RUNNING_XMB) return;
+    live_begin(&game);
+#else
     log_event("KM Mapper VSH v" KM_VERSION " started");
     reply_to_launcher(&game);
     game_notice(game.usb_mode == USB_LIVE ? "KM Mapper v" KM_VERSION " siap | XMB + game" :
                                          "KM Mapper v" KM_VERSION " siap | Buka game PS3");
+#endif
     while (!vshPluginShouldStop(t)) {
         u32 mode = vshmain_get_running_mode();
         int ms = 200;
@@ -131,7 +138,13 @@ static void run(vsh_plugin_thread *t) {
             u32 pid = vshmain_get_game_process_id();
             if (pid) ms = session_step(&game, pid);
             else { session_wait(&game); ms = 50; }
-        } else session_park(&game);
+        }
+#ifdef KM_LIVE_ONLY
+        else break;
+        if (!ms) break;
+#else
+        else session_park(&game);
+#endif
         sysUsleep(ms*1000);
     }
     session_stop(&game);
@@ -142,7 +155,7 @@ static void run(vsh_plugin_thread *t) {
 int km_start(size_t args, void *argp) {
     (void)args;
     (void)argp;
-#ifdef KM_PORTABLE
+#if defined(KM_PORTABLE) || defined(KM_LIVE_ONLY)
     if (vshmain_get_running_mode() != VSH_RUNNING_XMB) return SYS_PRX_NO_RESIDENT;
 #endif
     return vshPluginThreadStart(&worker, run, 1100, 0x8000, "km_mapper") ?
@@ -153,8 +166,10 @@ int km_stop(size_t args, void *argp) {
     (void)args;
     (void)argp;
     vshPluginThreadStop(&worker);
+#ifndef KM_LIVE_ONLY
     /* Do not unload code while the USB service still owns a callback. */
     if (!hid_can_unload()) return SYS_PRX_STOP_FAIL;
     hid_end();
+#endif
     return SYS_PRX_STOP_OK;
 }

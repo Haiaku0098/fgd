@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="id">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Cek berkas KM</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#081322;color:#eef5ff;font:16px/1.55 system-ui,sans-serif}
+main{max-width:590px;padding:34px 22px;margin:auto}header{display:flex;align-items:center;gap:11px;color:#62d6ff;font-weight:700;font-size:13px;letter-spacing:1.4px}
+svg{width:36px;height:36px}h1{font-size:clamp(27px,6vw,38px);line-height:1.15;letter-spacing:-1px;margin:25px 0 10px}p{margin:8px 0 17px;color:#bdcce0}
+label{display:block;background:#6edbff;color:#071523;font-weight:720;border-radius:11px;padding:14px;text-align:center;cursor:pointer;position:relative}
+input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}label:focus-within{outline:3px solid white;outline-offset:3px}
+section{padding:20px;background:#11243a;border:1px solid #2b4058;border-radius:15px;margin:22px 0;overflow-wrap:anywhere}h2{font-size:21px;margin:0 0 6px}
+section p{margin-bottom:0}small{display:block;color:#9aafc9;margin:12px 0;font-size:14px}
+.good{color:#72e2bd}.bad{color:#ffbc83}code{font-size:13px;display:block;color:#bed6f3;overflow-wrap:anywhere;margin-top:12px}
+strong{color:#f4ce91}footer{border-top:1px solid #293e55;padding-top:15px;font-size:14px}
+</style>
+<main>
+<header><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><rect x="2" y="6" width="36" height="28" rx="7"/><path d="M8 20h11m-5.5-5.5v11m9-5 4 4 7-9"/></svg>PS3 K&amp;M MAPPER</header>
+<h1>Cek salinan di flashdisk</h1>
+<p>Pilih berkas KM dari flashdisk yang terhubung ke HP atau komputer. Pemeriksaan berlangsung di perangkat ini tanpa mengunggah berkas.</p>
+<label>Pilih PKG atau SPRX<input id="pick" type="file" aria-label="Pilih PKG atau SPRX"></label>
+<small>Gunakan berkas setelah ZIP diekstrak. Maksimal 1 MB.</small>
+<noscript>Aktifkan JavaScript di browser untuk membaca berkas lokal.</noscript>
+<section role="status" aria-live="polite"><h2 id="state">Menunggu berkas</h2><span id="file"></span><p id="note">Mendukung PKG lama v1.26, v1.27, v1.29, v1.30, v1.31 dan SPRX dari ZIP ini.</p><code id="digest"></code></section>
+<footer><strong>Jangan ulangi instalasi PKG yang gagal.</strong><p>Hasil cocok hanya menunjukkan bahwa salinan sesuai dengan berkas pembanding. Pemeriksaan ini tidak menguji instalasi atau kondisi PS3.</p></footer>
+</main>
+<script>
+const entries=/*FILES*/[], get=id=>document.getElementById(id);
+let run=0;
+function show(state,note,kind='',digest=''){
+  get('state').textContent=state;get('state').className=kind;
+  get('note').textContent=note;get('digest').textContent=digest;
+}
+function crc(data){
+  let r=-1;
+  for(const b of data){r^=b;for(let i=0;i<8;i++)r=(r>>>1)^((r&1)?0xedb88320:0);}
+  return ((r^-1)>>>0).toString(16).padStart(8,'0');
+}
+get('pick').onchange=async event=>{
+  const file=event.target.files[0];if(!file)return;
+  const seq=++run;event.target.value='';
+  get('file').textContent=file.name+' · '+file.size.toLocaleString('id-ID')+' byte';
+  if(!file.size||file.size>1048576)return show('Ukuran tidak sesuai','Pilih berkas KM asli dari flashdisk.','bad');
+  show('Memeriksa…','Membaca berkas lokal.');
+  try{
+    const data=new Uint8Array(await file.arrayBuffer());
+    if(seq!==run)return;
+    if(data[0]===80&&data[1]===75&&data[2]===3&&data[3]===4)return show('Ekstrak ZIP dahulu','Pilih berkas .sprx atau .pkg di dalamnya.','bad');
+    const useSHA=!!(window.crypto&&window.crypto.subtle);
+    const value=useSHA?Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),x=>x.toString(16).padStart(2,'0')).join(''):crc(data);
+    if(seq!==run)return;
+    const label=(useSHA?'SHA-256 · ':'CRC32 · ')+value;
+    const match=entries.find(row=>row[1]===file.size&&row[useSHA?3:2]===value);
+    const named=entries.find(row=>row[0].toLowerCase()===file.name.toLowerCase());
+    if(!match){
+      const reason=named&&named[1]!==file.size?'Ukuran yang diharapkan '+named[1].toLocaleString('id-ID')+' byte.':'Salinan berbeda atau berasal dari build lain.';
+      return show('Tidak cocok',reason+' Jangan jalankan berkas ini.','bad',label);
+    }
+    if(named&&named!==match)return show('Nama dan isi berbeda','Isi sesuai dengan '+match[0]+'. Periksa kembali versi yang dipilih.','bad',label);
+    show(useSHA?'Salinan cocok':'Ukuran dan CRC32 cocok',match[0]+(useSHA?'':' · Browser tidak menyediakan SHA-256. CRC32 hanya memeriksa kesalahan salin.'),'good',label);
+  }catch(_){if(seq===run)show('Tidak bisa membaca berkas','Coba buka halaman ini di Chrome, lalu pilih berkas lagi.','bad');}
+};
+</script>
+</html>
